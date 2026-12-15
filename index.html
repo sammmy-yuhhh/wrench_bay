@@ -514,17 +514,20 @@ function pulley(par, r, w, p, { m = 'steel', grooved = true, hubM = 'iron' } = {
 
 // bolts: group whose +Y axis points the way the bolt backs out
 const BG = { head: new THREE.CylinderGeometry(1, 1, 1, 6), shank: new THREE.CylinderGeometry(1, 1, 1, 10), washer: new THREE.CylinderGeometry(1, 1, 1, 18), cone: new THREE.CylinderGeometry(0.75, 1, 1, 6) };
+function boltGeo(size, kind) { // one merged geometry per size/kind, shared (never disposed)
+  const key = 'b:' + kind + ':' + size.toFixed(3); if (BG[key]) return BG[key];
+  const s = 0.0072 * size, parts = kind === 'lug'
+    ? [[BG.cone, [0, s * 0.8, 0], [s, s * 1.6, s]], [BG.shank, [0, -s * 1.2, 0], [s * 0.55, s * 2.4, s * 0.55]]]
+    : [[BG.head, [0, s * 0.45, 0], [s, s * 0.9, s]], [BG.washer, [0, 0.0006, 0], [s * 1.35, 0.0012, s * 1.35]], [BG.shank, [0, -s * 1.7, 0], [s * 0.55, s * 3.4, s * 0.55]]];
+  const geos = parts.map(([g, p, sc]) => { const q = g.toNonIndexed(); q.scale(...sc); q.translate(...p); q.deleteAttribute('uv'); return q; });
+  const n = geos.reduce((a, g) => a + g.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let k = 0;
+  geos.forEach(g => { pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3); k += g.attributes.position.count; g.dispose(); });
+  const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G2.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G2.computeBoundingSphere();
+  return (BG[key] = G2);
+}
 function makeBolt(size = 1, kind = 'bolt') {
-  const g = new THREE.Group(), s = 0.0072 * size;
-  if (kind === 'lug') {
-    const h = mk(BG.cone, 'chrome', [0, s * 0.8, 0], null, g); h.scale.set(s, s * 1.6, s);
-    const sh = mk(BG.shank, 'steel', [0, -s * 1.2, 0], null, g); sh.scale.set(s * 0.55, s * 2.4, s * 0.55);
-  } else {
-    const h = mk(BG.head, kind === 'nut' ? 'steel' : 'zinc', [0, s * 0.45, 0], null, g); h.scale.set(s, s * 0.9, s);
-    const w = mk(BG.washer, 'steel', [0, 0.0006, 0], null, g); w.scale.set(s * 1.35, 0.0012, s * 1.35);
-    const sh = mk(BG.shank, 'steel', [0, -s * 1.7, 0], null, g); sh.scale.set(s * 0.55, s * 3.4, s * 0.55);
-  }
-  g.traverse(o => { o.castShadow = false; });
+  const g = new THREE.Group();
+  const m = mk(boltGeo(size, kind), kind === 'lug' ? 'chrome' : kind === 'nut' ? 'steel' : 'zinc', null, null, g, false);
   return g;
 }
 
@@ -609,7 +612,7 @@ function buildGarage() {
 }
 
 // ---------- car body (procedural muscle coupe, no badges) ----------
-const CAR = { C: null, E: null, body: [], lights: {}, wheelWells: [] };
+const CAR = { C: null, E: null, body: [], xrFixed: [], lights: {}, wheelWells: [] };
 // hood surface + opening outline shared by the body and the hood panel (so they meet with an even gap)
 function mHoodY(x, z) { const u = x / 1.58, v = clamp((z - 0.66) / 1.49, 0, 1); return 0.975 - v * 0.115 + 0.022 * Math.pow(Math.cos(u * PI), 2) * Math.sin(Math.min(1, v * 1.1) * PI) - 0.018 * Math.pow(Math.abs(2 * u), 6); }
 const mOpenFront = x => 2.12 - 0.04 * Math.pow(Math.min(1, Math.abs(x) / 0.8), 4);
@@ -778,7 +781,6 @@ function buildBody(C) {
   // rear axle + driveshaft + mufflers
   tag(cylX(B, 0.045, 1.4, 'blackM', [0, 0.345, -1.36], 16), 'Rear axle');
   tag(sph(B, 0.14, 'iron', [0, 0.34, -1.36], 20), 'Differential');
-  tag(cylAlong(B, 0.04, 0.04, [0, 0.42, 0.0], [0, 0.36, -1.22], 'steel', 14), 'Driveshaft');
   [1, -1].forEach(s => {
     tag(rbox(B, 0.24, 0.14, 0.5, 0.05, 'steel', [s * 0.62, 0.3, -2.05]), 'Muffler');
     tag(cylAlong(B, 0.06, 0.06, [s * 0.18, 0.34, -1.36], [s * 0.62, 0.34, -1.36], 'blackM', 12), 'Rear spring perch');
@@ -809,7 +811,7 @@ const bankAx = c => c <= 3 ? [-0.5, 0.866] : [0.5, 0.866];
 const bankN = c => c <= 3 ? [-0.866, -0.5] : [0.866, -0.5];
 function bankPt(c, along, out, dz = 0) { const a = bankAx(c), n = bankN(c); return [a[0] * along + n[0] * out, a[1] * along + n[1] * out, ENG.cz[c] + dz]; }
 function plugDir(c) { const n = bankN(c); const d = V(n[0] * 0.62, n[1] * 0.62 + 0.78, 0).normalize(); return [d.x, d.y, d.z]; }
-function plugBase(c) { return bankPt(c, 0.255, 0.1); }
+function plugBase(c) { return bankPt(c, 0.3, 0.1045); }
 function plugTip(c, ext) { const b = plugBase(c), d = plugDir(c); return [b[0] + d[0] * ext, b[1] + d[1] * ext, b[2]]; }
 const E2C = p => [p[0] + ENG.origin[0], p[1] + ENG.origin[1], p[2] + ENG.origin[2]];
 
@@ -849,41 +851,16 @@ function beltGeometry(pts, w, t) {
   return g;
 }
 
+const V6K = { blockM: 'iron', blockName: 'Engine block (cast iron)', flex: { name: 'Flexplate & ring gear', req: ['trans'] } };
 function buildEngineFixed(E, C) {
   const tag = (o, n) => { o.userData.fixed = n; return o; };
-  // block
-  tag(rbox(E, 0.4, 0.2, 0.56, 0.03, 'iron', [0, -0.06, -0.005]), 'Engine block (cast iron)');
-  [1, -1].forEach(s => {
-    const R = s < 0; const rz = R ? PI / 6 : -PI / 6; const a = R ? [-0.5, 0.866] : [0.5, 0.866];
-    tag(rbox(E, 0.17, 0.24, 0.54, 0.02, 'iron', [a[0] * 0.13, a[1] * 0.13 - 0.01, R ? 0.005 : -0.015], [0, 0, rz]), 'Engine block (cast iron)');
-    tag(rbox(E, 0.205, 0.1, 0.56, 0.015, 'castAlu', [a[0] * 0.29, a[1] * 0.29, R ? 0.005 : -0.015], [0, 0, rz]), R ? 'Cylinder head, bank 1 (passenger)' : 'Cylinder head, bank 2 (driver)');
-    box(E, 0.2, 0.006, 0.55, 'blackM', [a[0] * 0.238, a[1] * 0.238, R ? 0.005 : -0.015], [0, 0, rz]);
-    // exhaust ports bosses
-    [1, 2, 3].forEach(i => { const c = R ? i : i + 3; const p = bankPt(c, 0.24, 0.1); cyl(E, 0.02, 0.022, 0.02, 'castAlu', p, [0, 0, R ? -PI / 3 : PI / 3], 12); });
-  });
-  // front timing cover
-  tag(extrudeZ(E, [[-0.2, -0.15], [0.2, -0.15], [0.23, 0.06], [0.3, 0.3], [0.2, 0.37], [0.07, 0.3], [-0.07, 0.3], [-0.2, 0.37], [-0.3, 0.3], [-0.23, 0.06]], 0.035, 'castAlu', 0.006, [0, 0, 0.27]), 'Front timing cover');
-  // lower intake
-  tag(rbox(E, 0.18, 0.06, 0.48, 0.015, 'castAlu', [0, 0.285, -0.01]), 'Lower intake manifold'); [1,2,3,4,5,6].forEach(c => box(E, 0.05, 0.03, 0.05, 'castAlu', [c <= 3 ? -0.075 : 0.075, 0.27, ENG.cz[c]]));
-  // oil pan
-  tag(rbox(E, 0.37, 0.1, 0.5, 0.02, 'blackM', [0, -0.2, -0.02]), 'Oil pan');
-  tag(rbox(E, 0.28, 0.08, 0.24, 0.02, 'blackM', [0, -0.245, -0.13]), 'Oil pan sump');
-  // bellhousing + transmission
-  tag(cyl(E, 0.22, 0.18, 0.18, 'castAlu', [0, 0.02, -0.37], [PI / 2, 0, 0], 32), 'Bellhousing');
-  tag(cyl(E, 0.16, 0.1, 0.8, 'castAlu', [0, 0.0, -0.86], [PI / 2, 0, 0], 28), '5-speed automatic transmission');
-  for (let i = 0; i < 5; i++) torus(E, 0.165 - i * 0.012, 0.006, 'castAlu', [0, 0, -0.55 - i * 0.14]);
+  buildBlock(E, V6K, tag);
   // mounts
-  [1, -1].forEach(s => { const mz = s > 0 ? -0.1 : 0.04; tag(rbox(E, 0.08, 0.07, 0.1, 0.01, 'blackM', [s * 0.23, -0.1, mz]), 'Engine mount'); cyl(E, 0.03, 0.03, 0.06, 'rubber', [s * 0.25, -0.16, mz]); });
-  // crank snout & oil filter adapter
-  cylZ(E, 0.03, 0.06, 'steel', [0, 0, 0.32]);
+  [1, -1].forEach(s => { const mz = s > 0 ? -0.1 : 0.04; tag(rbox(E, 0.06, 0.07, 0.1, 0.01, 'blackM', [s * 0.215, -0.1, mz]), 'Engine mount'); cyl(E, 0.03, 0.03, 0.06, 'rubber', [s * 0.235, -0.16, mz]); });
+  // oil filter adapter
   orient(tag(cyl(E, 0.03, 0.03, 0.04, 'castAlu', [0.215, -0.07, 0.05]), 'Oil filter adapter'), [0.7, -0.7, 0]);
   // dipstick tube
-  tube(E, [[0.2, -0.02, -0.15], [0.25, 0.15, -0.18], [0.28, 0.35, -0.2]], 0.005, 'blackM', 20, 6);
-  // wiring harness along valve covers
-  [1, -1].forEach(s => tag(tube(E, [[s * 0.12, 0.4, 0.26], [s * 0.13, 0.416, 0.1], [s * 0.135, 0.416, -0.1], [s * 0.11, 0.39, -0.3], [s * 0.06, 0.32, -0.36]], 0.008, 'blackP', 30, 6), 'Engine wiring harness'));
-  // heater hoses
-  tag(tube(E, [[-0.04, 0.3, -0.27], [-0.08, 0.34, -0.33], [-0.18, 0.34, -0.38]], 0.012, 'hose', 20, 8), 'Heater hose');
-  tag(tube(E, [[0.04, 0.3, -0.27], [0.1, 0.33, -0.34], [0.2, 0.34, -0.38]], 0.012, 'hose', 20, 8), 'Heater hose');
+  tube(E, [[0.19, -0.02, -0.15], [0.25, 0.15, -0.18], [0.28, 0.35, -0.2]], 0.005, 'blackM', 20, 6);
   // exhaust downpipes / mid pipes (car space)
   [1, -1].forEach(s => {
     const x = s * 0.3; const nm = s < 0 ? 'Exhaust pipe (bank 1)' : 'Exhaust pipe (bank 2)';
@@ -916,9 +893,9 @@ VEH.mustang = {
   cyl: 6, ign: 'pack', eng: () => ENG_V6, build: { body: buildBody, fixed: buildEngineFixed, parts: defineParts, extras: buildFixedExtras },
   psi: 32, hoodName: 'hood', hoodBtn: 'hood', labor: 1, seize: 2500, padTop: 0.22, oilFill: 'valvecover_l', oilFillTxt: 'the oil fill cap on the driver-side valve cover',
   tips: [[0.6, 0.27, -2.53], [-0.6, 0.27, -2.53]], steam: [-0.1, 0.85, 1.75], prop: [[0.6, 0.84, 2.05], [0.6, 2.18, 1.0]], jumpBox: [-0.25, 0.94, 2.03], charger: [-0.86, 0.96, 1.98],
-  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'fan', 'throttle_body', 'hood', 'intake_tube'],
+  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'fan', 'throttle_body', 'hood', 'intake_tube', 'oilpan', 'timing_cover', 'trans', 'intake_lower'],
   views: h => ({ bay: [[0.05, 2.0 + h, 3.15], [0, 0.72 + h, 1.32]], front: [[0.0, 1.15 + h, 3.6], [0, 0.6 + h, 1.7]], left: [[1.9, 1.55 + h, 1.75], [0.25, 0.66 + h, 1.25]], right: [[-1.9, 1.55 + h, 1.75], [-0.25, 0.66 + h, 1.25]], under: [[1.1, Math.max(0.3, h - 0.75), 2.6], [0, h + 0.2, 0.9]], whlf: [[2.05, 0.75 + h, 2.35], [0.79, 0.35 + h, 1.36]], all: [[4.4, 2.4, 4.9], [0, 0.6 + h * 0.6, 0]] }),
-  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'combo'],
+  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'headgasket', 'timing', 'knock', 'shifting', 'slipping', 'combo'],
   paints: () => PAINTS, vin: () => '1ZVBP8AM' + ri(0, 9) + 'A5' + String(ri(100000, 999999)), odo: () => (ri(58, 189) * 1000 + ri(0, 999)).toLocaleString() + ' mi',
   spec: [['Charging voltage', '13.8–14.7 V at idle'], ['Spark plug wire', 'Under 12 kΩ · OL = open'], ['Coil pack', 'Primary 0.5–1.0 Ω · secondary 6–8 kΩ per tower pair (1–5, 2–6, 3–4)'], ['Fuel injector', '12–16 Ω'], ['Compression', '150–190 psi, all cylinders within 10%'], ['Tire pressure', '32 psi cold, 235/55R17'], ['Oil', '5W-30, 5 qt with filter – fill at the driver valve cover'], ['Firing order', '1-4-2-5-3-6 · bank 1 (passenger) = cyl 1-2-3, bank 2 (driver) = 4-5-6']],
   snd: { a: 46, b: 125, unev: 0 }, comp: [150, 190], battCCA: 590,
@@ -941,7 +918,7 @@ function dtcList() {
 }
 
 // per-car parts catalogs: SK[vid + '/' + base]
-const NEWCAT = { coil: 'Ignition', killsw: 'Electrical', turbo: 'Fuel & air', chargepipe: 'Fuel & air', oil: 'Fluids & supplies', tire: 'Tires' };
+const NEWCAT = { coil: 'Ignition', killsw: 'Electrical', turbo: 'Fuel & air', chargepipe: 'Fuel & air', oil: 'Fluids & supplies', tire: 'Tires', cam_in: 'Engine internals', cam_ex: 'Engine internals', followers: 'Engine internals', bellhousing: 'Transmission', clutch: 'Transmission', gearbox_cover: 'Transmission', gearbox_sump: 'Transmission', shift_actuator: 'Transmission', selector: 'Transmission', gear_cluster: 'Transmission', clutch_cover: 'Transmission', dual_clutch: 'Transmission', dct_pan: 'Transmission', mechatronic: 'Transmission' };
 function initCatalog() {
   for (const k in SK) if (!SHARED_SKU.has(k) && !SK[k].veh) SK[k].veh = 'mustang';
   for (const vid in VEH) {
@@ -965,13 +942,15 @@ function buildCar(vid) {
   if (CAR.C) { scene.remove(CAR.C); disposeTree(CAR.C); }
   if (CAR.ao) { scene.remove(CAR.ao); CAR.ao.geometry.dispose(); CAR.ao = null; }
   PARTS.length = 0; for (const k in PD) delete PD[k]; for (const k in OBJ) delete OBJ[k]; for (const k in TV) delete TV[k];
-  CAR.body = []; CAR.lights = {}; CAR.wheelWells = []; CAR.decal = null;
+  CAR.body = []; CAR.xrFixed = []; CAR.lights = {}; CAR.wheelWells = []; CAR.decal = null;
   xrCache.clear(); hlCache.clear(); selCache.clear(); hovered = null; hoverKey = ''; lastSel = null;
   const C = new THREE.Group(); scene.add(C); CAR.C = C; W.carRoot = C;
   const E = new THREE.Group(); E.position.set(...ENG.origin); C.add(E); CAR.E = E;
-  VS.build.body(C); VS.build.fixed(E, C);
-  VS.build.parts(); buildPartObjects(); VS.build.extras(C, E); buildToolVisuals();
-  C.traverse(o => { if (o.isMesh) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const sc = Math.max(o.scale.x, o.scale.y, o.scale.z); o.castShadow = !o.userData.bolt && o.geometry.boundingSphere.radius * sc > 0.045; o.receiveShadow = true; } });
+  setupEI(); VS.build.body(C); VS.build.fixed(E, C);
+  VS.build.parts(); PARTS.forEach(d => { d.req = d.req.filter(r => PD[r] && r !== d.id); }); buildPartObjects(); VS.build.extras(C, E); buildToolVisuals();
+  const SHADOW_OK = new Set(['oilpan', 'timing_cover', 'trans', 'trans_pan', 'driveshaft', 'bellhousing', 'gearbox_cover', 'gearbox_sump', 'dct_pan', 'clutch_cover', 'intake_lower', 'harness']);
+  const inner = id => { const d = PD[id]; return d && (d.sys === 'Engine internals' || d.sys === 'Transmission') && !SHADOW_OK.has(id); };
+  C.traverse(o => { if (o.isMesh) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const sc = Math.max(o.scale.x, o.scale.y, o.scale.z); o.castShadow = !o.userData.bolt && !inner(o.userData.part) && !CAR.xrFixed.includes(o) && o.geometry.boundingSphere.radius * sc > 0.045; o.receiveShadow = true; } });
   if (W.liftArms) W.liftArms.position.y = Math.max(-0.075, VS.padTop - 0.22);
   C.position.y = G.liftH || 0;
   if (G.xray) setXray(true);
@@ -981,10 +960,11 @@ function buildCar(vid) {
 // p/r are in parent space ('C' car, 'E' engine, or another part id). bolts: [x,y,z, ax,ay,az, size, kind] in part space.
 const PARTS = [], PD = {};
 function part(id, o) { if (o.sku && VS && VS.id !== 'mustang' && !SHARED_SKU.has(o.sku)) o.sku = VS.id + '/' + o.sku; o.id = id; o.req = o.req || []; o.nf = o.bolts ? o.bolts.length : (o.thr ? 1 : 0); o.tool = o.tool || 'any'; PARTS.push(o); PD[id] = o; return o; }
-const SYS = ['Body', 'Electrical', 'Ignition', 'Fuel & air', 'Cooling', 'Belt drive', 'Engine', 'Exhaust', 'Brakes & wheels'];
+const SYS = ['Body', 'Electrical', 'Ignition', 'Fuel & air', 'Cooling', 'Belt drive', 'Engine', 'Engine internals', 'Transmission', 'Exhaust', 'Brakes & wheels'];
 const spinT = (g, o, k) => { (g.userData.spin = g.userData.spin || []).push({ o, k }); };
 
 function defineParts() {
+  defineEngineInternals(V6K);
   // ===== BODY =====
   part('hood', { n: 'Hood', sys: 'Body', par: 'C', p: [0, mHoodY(0, 0.664), 0.664], tool: 'hand', swing: { p: [0, 0, 0], r: [-1.32, 0, 0] }, openLabel: ['Closed', 'Open'],
     build(g) {
@@ -1050,7 +1030,7 @@ function defineParts() {
       : [T, [0.43, 0.44, T[2]], [0.435, 0.34, zc], [0.36, 0.28, zc], tipOut, tip];
     part('plugwire_' + c, { n: `Spark plug wire #${c}`, sku: 'plugwire', sys: 'Ignition', par: 'E', p: [0, 0, 0], bay: true, tool: 'hand', dir: [0, 1, 0], meter: 'wire', cyl: c,
       build(g) { tube(g, path, 0.0045, c <= 3 ? 'blackP' : 'darkP', 60, 6); const b = cylAlong(g, 0.009, 0.009, plugTip(c, 0.03), plugTip(c, 0.1), 'blackP', 12); const p2 = cylAlong(g, 0.007, 0.007, T, [T[0], T[1] + 0.012, T[2]], 'blackP', 10); } });
-    part('plug_' + c, { n: `Spark plug #${c}`, sku: 'spark_plug', sys: 'Ignition', par: 'E', p: plugBase(c), q: d, bay: true, thr: true, tool: 'ratchet', req: ['plugwire_' + c], dir: d, cyl: c,
+    part('plug_' + c, { n: `Spark plug #${c}`, sku: 'spark_plug', sys: 'Ignition', par: 'head_' + (c <= 3 ? '1' : '2'), p: plugBase(c), q: d, bay: true, thr: true, tool: 'ratchet', req: ['plugwire_' + c], dir: d, cyl: c,
       build(g) { cyl(g, 0.0095, 0.0095, 0.012, 'steel', [0, 0.006, 0], null, 6); cyl(g, 0.0052, 0.0065, 0.03, 'ceramic', [0, 0.027, 0], null, 14); cyl(g, 0.003, 0.003, 0.009, 'steel', [0, 0.046, 0], null, 8); } });
   }
   [-1, 1].forEach(s => {
@@ -1084,11 +1064,11 @@ function defineParts() {
     build(g) { cylZ(g, 0.042, 0.06, 'alu', [0, 0, 0], 28); box(g, 0.1, 0.1, 0.01, 'alu', [0, 0, -0.03]); cylZ(g, 0.033, 0.062, M.bore || (M.bore = std({ color: 0x141414, roughness: 0.7, side: THREE.DoubleSide })), [0, 0, 0.0], 24); box(g, 0.064, 0.002, 0.03, 'steel', [0, 0, 0.012], [0.3, 0, 0]); rbox(g, 0.04, 0.05, 0.05, 0.006, 'blackP', [0.06, 0, -0.005]); } });
   part('plenum', { n: 'Upper intake plenum', sku: 'plenum', sys: 'Fuel & air', par: 'E', p: [0, 0.405, 0], bay: true, req: ['throttle_body', 'pcv', 'intake_tube'], dir: [0, 1, 0],
     bolts: [-0.15, 0, 0.15].flatMap(z => [[0.075, 0.046, z, 0, 1, 0, 0.9], [-0.075, 0.046, z, 0, 1, 0, 0.9]]),
-    build(g) { rbox(g, 0.22, 0.09, 0.42, 0.035, 'castAlu', [0, 0, 0]); rbox(g, 0.16, 0.012, 0.34, 0.006, 'alu', [0, 0.046, 0]); [1, 2, 3, 4, 5, 6].forEach(c => { const s = c <= 3 ? -1 : 1, z = ENG.cz[c]; tube(g, [[s * 0.08, -0.01, z], [s * 0.095, -0.045, z], [s * 0.075, -0.1, z]], 0.018, 'castAlu', 12, 12); }); } });
+    build(g) { rbox(g, 0.22, 0.09, 0.42, 0.035, 'castAlu', [0, 0, 0]); rbox(g, 0.16, 0.012, 0.34, 0.006, 'alu', [0, 0.046, 0]); [1, 2, 3, 4, 5, 6].forEach(c => { const s = c <= 3 ? -1 : 1, z = ENG.cz[c]; tube(g, [[s * 0.08, -0.01, z], [s * 0.09, -0.035, z], [s * 0.072, -0.058, z]], 0.017, 'castAlu', 12, 12); }); } });
   part('fuelrail', { n: 'Fuel rail', sku: 'fuelrail', sys: 'Fuel & air', par: 'E', p: [0, 0.352, 0], bay: true, req: ['plenum'], dir: [0, 1, 0],
     bolts: [[0.055, 0.012, 0.15, 0, 1, 0, 0.75], [0.055, 0.012, -0.15, 0, 1, 0, 0.75], [-0.055, 0.012, 0.15, 0, 1, 0, 0.75], [-0.055, 0.012, -0.15, 0, 1, 0, 0.75]],
     build(g) { [0.055, -0.055].forEach(x => cylZ(g, 0.008, 0.42, 'steel', [x, 0, -0.01], 12)); tube(g, [[-0.055, 0, -0.22], [-0.04, 0.02, -0.26], [0.04, 0.02, -0.26], [0.055, 0, -0.22]], 0.006, 'steel', 20, 8); cylZ(g, 0.012, 0.03, 'zinc', [0.055, 0, -0.24], 10); } });
-  for (let c = 1; c <= 6; c++) part('injector_' + c, { n: `Fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'E', p: [c <= 3 ? -0.055 : 0.055, 0.322, ENG.cz[c]], bay: true, tool: 'hand', req: ['fuelrail'], dir: [0, 1, 0], meter: 'injector', steth: 'injector', cyl: c,
+  for (let c = 1; c <= 6; c++) part('injector_' + c, { n: `Fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'intake_lower', p: [c <= 3 ? -0.055 : 0.055, 0.322, ENG.cz[c]], bay: true, tool: 'hand', req: ['fuelrail'], dir: [0, 1, 0], meter: 'injector', steth: 'injector', cyl: c,
     build(g) { cyl(g, 0.008, 0.008, 0.04, 'darkP', [0, 0, 0], null, 14); cyl(g, 0.006, 0.004, 0.012, 'steel', [0, -0.025, 0], null, 10); torus(g, 0.008, 0.002, 'green', [0, 0.018, 0], [PI / 2, 0, 0], 14, 6); rbox(g, 0.014, 0.012, 0.012, 0.003, 'blackP', [c <= 3 ? 0.012 : -0.012, 0.005, 0]); } });
 
   // ===== SENSORS =====
@@ -1098,11 +1078,11 @@ function defineParts() {
   part('cmp', { n: 'Camshaft position sensor (synchronizer)', sku: 'cmp', sys: 'Engine', par: 'E', p: [0.0, 0.29, -0.34], bay: true, dir: [0, 1, 0], meter: 'hall',
     bolts: [[0.03, 0.02, 0, 0, 1, 0, 0.8]],
     build(g) { cyl(g, 0.025, 0.025, 0.07, 'castAlu', [0, -0.02, 0], null, 20); rbox(g, 0.045, 0.025, 0.04, 0.006, 'blackP', [0, 0.025, 0]); rbox(g, 0.02, 0.02, 0.025, 0.004, 'blackP', [0.03, 0.03, 0]); } });
-  part('ect', { n: 'Coolant temperature (ECT) sensor', sku: 'ect', sys: 'Cooling', par: 'E', p: [-0.045, 0.338, 0.31], bay: true, thr: true, tool: 'ratchet', drain: 'coolant', dir: [0, 1, 0], meter: 'ect',
+  part('ect', { n: 'Coolant temperature (ECT) sensor', sku: 'ect', sys: 'Cooling', par: 'intake_lower', p: [-0.045, 0.338, 0.31], bay: true, thr: true, tool: 'ratchet', drain: 'coolant', dir: [0, 1, 0], meter: 'ect',
     build(g) { cyl(g, 0.008, 0.008, 0.014, 'copper', [0, 0.004, 0], null, 6); rbox(g, 0.018, 0.018, 0.018, 0.004, 'blackP', [0, 0.02, 0]); } });
 
   // ===== COOLING =====
-  part('thermostat', { n: 'Thermostat & housing', sku: 'thermostat', sys: 'Cooling', par: 'E', p: [-0.06, 0.315, 0.3], bay: true, req: ['hose_upper', 'ect'], drain: 'coolant', dir: [0, 1, 0.4],
+  part('thermostat', { n: 'Thermostat & housing', sku: 'thermostat', sys: 'Cooling', par: 'intake_lower', p: [-0.06, 0.315, 0.3], bay: true, req: ['hose_upper', 'ect'], drain: 'coolant', dir: [0, 1, 0.4],
     bolts: [[0.03, 0.0, 0.022, 0, 0, 1, 0.8], [-0.03, 0.0, 0.022, 0, 0, 1, 0.8]],
     build(g) { cylZ(g, 0.03, 0.04, 'castAlu', [0, 0, 0], 20); box(g, 0.08, 0.035, 0.01, 'castAlu', [0, 0, 0.018]); cylAlong(g, 0.016, 0.016, [-0.005, 0.01, 0.015], [-0.012, 0.045, 0.045], 'castAlu', 14); } });
   part('hose_upper', { n: 'Upper radiator hose', sku: 'hose_upper', sys: 'Cooling', par: 'C', p: [0, 0, 0], bay: true, tool: 'hand', drain: 'coolant', dir: [0, 1, 0],
@@ -1162,15 +1142,15 @@ function defineParts() {
   // ===== ENGINE / UNDER =====
   part('oil_filter', { n: 'Oil filter', sku: 'oil_filter', sys: 'Engine', par: 'E', p: [0.245, -0.1, 0.05], q: [0.7, -0.7, 0], lift: true, thr: true, tool: 'hand', drain: 'oil', dir: [0.7, -0.7, 0],
     build(g) { cyl(g, 0.038, 0.038, 0.1, 'blueP', [0, 0.05, 0], null, 28); cyl(g, 0.035, 0.03, 0.01, 'blueP', [0, 0.103, 0], null, 28); for (let i = 0; i < 4; i++) box(g, 0.004, 0.04, 0.078, 'blueP', [0, 0.06, 0], [0, i * PI / 4, 0]); } });
-  part('drain_plug', { n: 'Oil drain plug', sku: 'drain_plug', sys: 'Engine', par: 'E', p: [0, -0.286, -0.16], q: [0, -1, 0], lift: true, thr: true, tool: 'ratchet', dir: [0, -1, 0],
+  part('drain_plug', { n: 'Oil drain plug', sku: 'drain_plug', sys: 'Engine', par: 'oilpan', p: [0, -0.29, -0.16], q: [0, -1, 0], lift: true, thr: true, tool: 'ratchet', dir: [0, -1, 0],
     build(g) { cyl(g, 0.011, 0.011, 0.009, 'steel', [0, 0.005, 0], null, 6); cyl(g, 0.013, 0.013, 0.002, 'copper', [0, 0.0, 0], null, 16); } });
   [-1, 1].forEach(s => {
     const R = s < 0, id = R ? 'exman_r' : 'exman_l', bk = R ? 1 : 2, cs = R ? [1, 2, 3] : [4, 5, 6];
     const outlet = [s * 0.3, -0.06, -0.25];
     part(id, { n: `Exhaust manifold, bank ${bk}`, sku: id, sys: 'Exhaust', par: 'E', p: [0, 0, 0], bay: true, req: [R ? 'o2_b1s1' : 'o2_b2s1', R ? 'cat_1' : 'cat_2', ...cs.map(c => 'plugwire_' + c)], dir: [s, 0.3, 0],
-      bolts: cs.map(c => { const p = bankPt(c, 0.2, 0.125); return [p[0], p[1], p[2] + 0.03, s * 0.866, -0.5, 0, 0.85]; }),
+      bolts: cs.map(c => { const p = bankPt(c, 0.262, 0.122); return [p[0], p[1], p[2] + 0.03, s * 0.866, -0.5, 0, 0.85]; }),
       build(g) {
-        cs.forEach(c => { const p = bankPt(c, 0.2, 0.11); tube(g, [p, [s * 0.27, 0.1, ENG.cz[c]], [s * 0.3, 0.05, (ENG.cz[c] - 0.2) / 2], [outlet[0], 0.0, -0.21], outlet], 0.019, 'rust', 30, 10); const f = box(g, 0.012, 0.05, 0.07, 'rust', p, [0, 0, R ? PI / 6 : -PI / 6]); });
+        cs.forEach(c => { const p = bankPt(c, 0.262, 0.112); tube(g, [p, [s * 0.27, 0.1, ENG.cz[c]], [s * 0.3, 0.05, (ENG.cz[c] - 0.2) / 2], [outlet[0], 0.0, -0.21], outlet], 0.019, 'rust', 30, 10); const f = box(g, 0.012, 0.05, 0.07, 'rust', p, [0, 0, R ? PI / 6 : -PI / 6]); });
         cyl(g, 0.034, 0.034, 0.02, 'rust', outlet, null, 16);
       } });
   });
@@ -1219,6 +1199,7 @@ function defineParts() {
     part('rotor_' + k, { ...base, n: `Brake rotor (${nm})`, sku: 'rotor', tool: 'hand', req: ['caliper_' + k, 'pads_' + k], dir: [s, 0, 0],
       build(g) { const r = front ? 0.152 : 0.14; cylX(g, r, 0.026, 'rotor', [-0.012, 0, 0], 48); cylX(g, r - 0.004, 0.012, 'blackM', [-0.012, 0, 0], 40); cylX(g, 0.088, 0.05, 'rotor', [0.02, 0, 0], 32); cylX(g, 0.03, 0.052, 'blackM', [0.022, 0, 0], 16); for (let i = 0; i < 5; i++) { const a = i * 2 * PI / 5 + 0.3; cylX(g, 0.006, 0.06, 'steel', [0.05, Math.cos(a) * 0.057, Math.sin(a) * 0.057], 8); } } });
   });
+  defineTransAuto();
 }
 
 // fixed bits that sit with parts
@@ -1448,36 +1429,33 @@ const bankName = s => `bank ${bankNo(s)} (${s > 0 ? 'driver' : 'passenger'})`;
 const bankCyls = s => [1, 2, 3, 4, 5, 6, 7, 8].filter(c => ENG.side(c) === s);
 
 function buildV8Fixed(E, C, K) {
-  const tag = (o, n) => { o.userData.fixed = n; return o; }, blk = K.blockM || 'castAlu';
-  tag(rbox(E, 0.44, 0.2, 0.6, 0.03, blk, [0, -0.075, -0.005]), 'Engine block (aluminum)');
-  [1, -1].forEach(s => {
-    const a = v8Ax(s), rz = -s * PI / 4, zc = s === (ENG.maker === 'ford' ? -1 : 1) ? 0.015 : -0.009;
-    tag(rbox(E, 0.21, 0.26, 0.6, 0.02, blk, [a[0] * 0.15, a[1] * 0.15, zc], [0, 0, rz]), 'Engine block (aluminum)');
-    tag(rbox(E, 0.27, 0.11, 0.62, 0.016, 'castAlu', [a[0] * 0.31, a[1] * 0.31, zc], [0, 0, rz]), 'Cylinder head, ' + bankName(s));
-    box(E, 0.265, 0.006, 0.6, 'blackM', [a[0] * 0.253, a[1] * 0.253, zc], [0, 0, rz]);
-    bankCyls(s).forEach(c => { const p = v8Pt(c, 0.29, 0.135); cyl(E, 0.022, 0.024, 0.02, 'castAlu', p, [0, 0, s > 0 ? PI / 4 : -PI / 4], 12); });
-    tag(rbox(E, 0.07, 0.07, 0.1, 0.01, 'blackM', [s * 0.255, -0.07, -0.04]), 'Engine mount'); cyl(E, 0.03, 0.03, 0.06, 'rubber', [s * 0.27, -0.13, -0.04]);
-    // wiring harness in the valley, between the intake and the cam covers
-    tag(tube(E, [[s * 0.155, 0.37, 0.27], [s * 0.158, 0.372, 0.1], [s * 0.158, 0.372, -0.12], [s * 0.14, 0.35, -0.3]], 0.007, 'blackP', 24, 6), 'Engine wiring harness');
-  });
-  tag(extrudeZ(E, [[-0.22, -0.18], [0.22, -0.18], [0.27, 0.04], [0.39, 0.2], [0.25, 0.37], [0.13, 0.3], [-0.13, 0.3], [-0.25, 0.37], [-0.39, 0.2], [-0.27, 0.04]], 0.035, 'castAlu', 0.006, [0, 0, 0.3]), 'Front timing cover');
-  tag(rbox(E, 0.38, 0.05, 0.56, 0.015, 'blackM', [0, -0.195, -0.02]), 'Oil pan (dry sump)');
+  const tag = (o, n) => { o.userData.fixed = n; return o; };
+  buildBlock(E, K, tag);
+  [1, -1].forEach(s => { tag(rbox(E, 0.05, 0.07, 0.1, 0.01, 'blackM', [s * 0.222, -0.07, -0.04]), 'Engine mount'); cyl(E, 0.03, 0.03, 0.06, 'rubber', [s * 0.245, -0.13, -0.04]); });
   tag(cylZ(E, 0.045, 0.22, 'castAlu', [-0.235, -0.15, 0.13], 18), 'Dry-sump scavenge pump');
   tube(E, [[-0.235, -0.15, 0.02], [-0.26, -0.13, -0.1], [-0.3, -0.05, -0.2]], 0.014, 'hose', 16, 8);
-  cylZ(E, 0.03, 0.06, 'steel', [0, 0, 0.345]);
   tag(cyl(E, 0.03, 0.03, 0.04, 'castAlu', [0.215, -0.065, 0.1]), 'Oil filter adapter').quaternion.setFromUnitVectors(UPV, V(0.7, -0.7, 0).normalize());
   K.fixed && K.fixed(E, C, tag);
 }
+function panV8(g) {
+  const y = EI.panY, x = EI.skirtX + 0.006;
+  rbox(g, 2 * x + 0.004, 0.008, EI.zF - EI.zR, 0.003, 'castAlu', [0, y - 0.004, (EI.zF + EI.zR) / 2]);
+  rbox(g, 2 * x - 0.02, 0.046, EI.zF - EI.zR - 0.03, 0.012, 'castAlu', [0, y - 0.027, (EI.zF + EI.zR) / 2]);
+  for (let i = -4; i <= 4; i++) box(g, 2 * x - 0.04, 0.006, 0.006, 'castAlu', [0, y - 0.051, (EI.zF + EI.zR) / 2 + i * 0.06]);
+  [-1, 1].forEach(s => cylAlong(g, 0.012, 0.012, [s * 0.1, y - 0.04, EI.zR + 0.03], [s * 0.1, y - 0.04, EI.zR - 0.01], 'castAlu', 12));
+}
 
 function defineV8Parts(K) {
+  K.panBuild = K.panBuild || panV8; K.panName = K.panName || 'Oil pan (dry sump)'; K.blockName = K.blockName || 'Engine block (aluminum)';
+  defineEngineInternals(K);
   const ax = s => v8Ax(s);
   // ===== ignition: coil-on-plug =====
   for (let c = 1; c <= 8; c++) {
     const s = ENG.side(c), a = ax(s);
     part('coil_' + c, { n: `Ignition coil #${c}`, sku: 'coil', sys: 'Ignition', par: 'E', p: v8Pt(c, 0.428, 0), q: a, bay: true, tool: 'ratchet', dir: a, meter: 'coil', cyl: c,
       bolts: [[0.03, 0.014, -0.01, 0, 1, 0, 0.6]],
-      build(g) { rbox(g, 0.05, 0.026, 0.07, 0.008, 'blackP', [0, 0.016, 0]); cyl(g, 0.012, 0.012, 0.045, 'blackP', [0, -0.012, 0], null, 12); rbox(g, 0.022, 0.018, 0.022, 0.004, 'darkP', [-0.018, 0.034, 0.02]); box(g, 0.03, 0.004, 0.04, 'gray', [0.005, 0.03, -0.012]); } });
-    part('plug_' + c, { n: `Spark plug #${c}`, sku: 'spark_plug', sys: 'Ignition', par: 'E', p: v8Pt(c, 0.39, 0), q: a, bay: true, thr: true, tool: 'ratchet', req: ['coil_' + c], dir: a, cyl: c,
+      build(g) { rbox(g, 0.05, 0.026, 0.07, 0.008, 'blackP', [0, 0.016, 0]); cyl(g, 0.0105, 0.0105, 0.088, 'blackP', [0, -0.039, 0], null, 12); cyl(g, 0.0118, 0.0118, 0.012, 'rubber', [0, -0.009, 0], null, 12); rbox(g, 0.022, 0.018, 0.022, 0.004, 'darkP', [-0.018, 0.034, 0.02]); box(g, 0.03, 0.004, 0.04, 'gray', [0.005, 0.03, -0.012]); } });
+    part('plug_' + c, { n: `Spark plug #${c}`, sku: 'spark_plug', sys: 'Ignition', par: 'head_' + bankOf(c).key, p: v8Pt(c, 0.3, 0), q: a, bay: true, thr: true, tool: 'ratchet', req: ['coil_' + c], dir: a, cyl: c,
       build(g) { cyl(g, 0.0095, 0.0095, 0.012, 'steel', [0, 0.006, 0], null, 6); cyl(g, 0.0052, 0.0065, 0.03, 'ceramic', [0, 0.027, 0], null, 14); cyl(g, 0.003, 0.003, 0.009, 'steel', [0, 0.046, 0], null, 8); } });
   }
   [1, -1].forEach(s => {
@@ -1493,14 +1471,14 @@ function defineV8Parts(K) {
   const PY = 0.43;
   part('plenum', { n: K.plenumName || 'Intake manifold', sku: 'plenum', sys: 'Fuel & air', par: 'E', p: [0, PY, 0], bay: true, req: ['throttle_body', 'pcv', ...(K.plenumReq || [])], dir: [0, 1, 0],
     bolts: [-0.18, 0, 0.18].flatMap(z => [[0.12, 0.066, z, 0, 1, 0, 0.9], [-0.12, 0.066, z, 0, 1, 0, 0.9]]),
-    build(g) { rbox(g, 0.28, 0.13, 0.5, 0.045, K.plenumM || 'castAlu', [0, 0, 0]); rbox(g, 0.2, 0.012, 0.4, 0.006, K.plenumTop || 'alu', [0, 0.066, 0]); for (let c = 1; c <= 8; c++) { const s = ENG.side(c); cylAlong(g, 0.02, 0.022, [s * 0.07, -0.05, ENG.cz[c]], [s * 0.08, -0.125, ENG.cz[c]], K.plenumM || 'castAlu', 12); } cylZ(g, 0.06, 0.04, K.plenumM || 'castAlu', [0, 0.0, 0.25], 24); K.plenumExtra && K.plenumExtra(g); } });
+    build(g) { rbox(g, 0.28, 0.13, 0.5, 0.045, K.plenumM || 'castAlu', [0, 0, 0]); rbox(g, 0.2, 0.012, 0.4, 0.006, K.plenumTop || 'alu', [0, 0.066, 0]); for (let c = 1; c <= 8; c++) { const s = ENG.side(c); cylAlong(g, 0.02, 0.022, [s * 0.07, -0.05, ENG.cz[c]], [s * 0.104, -0.116, ENG.cz[c]], K.plenumM || 'castAlu', 12); cylAlong(g, 0.026, 0.026, [s * 0.1, -0.108, ENG.cz[c]], [s * 0.105, -0.118, ENG.cz[c]], K.plenumM || 'castAlu', 14); } cylZ(g, 0.06, 0.04, K.plenumM || 'castAlu', [0, 0.0, 0.25], 24); K.plenumExtra && K.plenumExtra(g); } });
   part('throttle_body', { n: K.tbName || 'Throttle body', sku: 'throttle_body', sys: 'Fuel & air', par: 'E', p: [0, PY, 0.3], bay: true, req: ['intake_tube'], dir: [0, 0.4, 1],
     bolts: [[0.05, 0.05, -0.025, 0, 0, 1, 0.75], [-0.05, 0.05, -0.025, 0, 0, 1, 0.75], [0.05, -0.05, -0.025, 0, 0, 1, 0.75], [-0.05, -0.05, -0.025, 0, 0, 1, 0.75]],
     build(g) { cylZ(g, 0.048, 0.06, 'alu', [0, 0, 0], 28); box(g, 0.115, 0.115, 0.01, 'alu', [0, 0, -0.03]); cylZ(g, 0.039, 0.062, M.bore || (M.bore = std({ color: 0x141414, roughness: 0.7, side: THREE.DoubleSide })), [0, 0, 0.0], 24); box(g, 0.076, 0.002, 0.03, 'steel', [0, 0, 0.012], [0.3, 0, 0]); rbox(g, 0.045, 0.055, 0.05, 0.006, 'blackP', [0.07, 0, -0.005]); } });
   part('fuelrail', { n: 'Fuel rails', sku: 'fuelrail', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['plenum'], dir: [0, 1, 0],
     bolts: [1, -1].flatMap(s => { const p = v8Pt(bankCyls(s)[0], 0.36, -0.165); return [[p[0], p[1] + 0.012, 0.2, 0, 1, 0, 0.7], [p[0], p[1] + 0.012, -0.2, 0, 1, 0, 0.7]]; }),
     build(g) { [1, -1].forEach(s => { const p = v8Pt(bankCyls(s)[0], 0.36, -0.165); cylZ(g, 0.008, 0.46, 'steel', [p[0], p[1], -0.005], 12); }); const pl = v8Pt(bankCyls(1)[0], 0.36, -0.165), pr = v8Pt(bankCyls(-1)[0], 0.36, -0.165); tube(g, [[pl[0], pl[1], -0.235], [pl[0] * 0.5, pl[1] - 0.04, -0.27], [pr[0] * 0.5, pr[1] - 0.04, -0.27], [pr[0], pr[1], -0.235]], 0.006, 'steel', 24, 8); } });
-  for (let c = 1; c <= 8; c++) { const s = ENG.side(c), p = v8Pt(c, 0.335, -0.14); part('injector_' + c, { n: `Fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'E', p: [p[0], p[1], p[2]], q: ax(s), bay: true, tool: 'hand', req: ['fuelrail'], dir: [0, 1, 0], meter: 'injector', steth: 'injector', cyl: c,
+  for (let c = 1; c <= 8; c++) { const s = ENG.side(c), p = v8Pt(c, 0.335, -0.14); part('injector_' + c, { n: `Fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'head_' + bankOf(c).key, p: [p[0], p[1], p[2]], q: ax(s), bay: true, tool: 'hand', req: ['fuelrail'], dir: [0, 1, 0], meter: 'injector', steth: 'injector', cyl: c,
     build(g) { cyl(g, 0.0075, 0.0075, 0.036, 'darkP', [0, 0, 0], null, 14); cyl(g, 0.0055, 0.004, 0.012, 'steel', [0, -0.023, 0], null, 10); torus(g, 0.0075, 0.002, 'green', [0, 0.016, 0], [PI / 2, 0, 0], 14, 6); rbox(g, 0.012, 0.012, 0.012, 0.003, 'blackP', [0, 0.008, 0.013]); } }); }
   // ===== sensors =====
   part('ckp', { n: 'Crankshaft position sensor', sku: 'ckp', sys: 'Engine', par: 'E', p: [-0.13, -0.085, 0.335], lift: true, dir: [-1, -0.3, 0], meter: 'hall',
@@ -1549,7 +1527,7 @@ function defineV8Parts(K) {
     build(g) { cylZ(g, 0.05, 0.14, 'blackM', [0, 0, 0.03], 28); cylZ(g, 0.025, 0.09, 'steel', [0.0, 0.065, 0.02], 20); cylZ(g, 0.034, 0.06, 'castAlu', [0, 0, -0.07], 20); box(g, 0.12, 0.11, 0.014, 'castAlu', [0, 0, -0.06]); cylZ(g, 0.006, 0.02, 'copper', [0, 0.095, 0.06], 8); } });
   part('oil_filter', { n: 'Oil filter', sku: 'oil_filter', sys: 'Engine', par: 'E', p: [0.245, -0.095, 0.1], q: [0.7, -0.7, 0], lift: true, thr: true, tool: 'hand', drain: 'oil', dir: [0.7, -0.7, 0],
     build(g) { cyl(g, 0.038, 0.038, 0.1, K.filterM || 'blueP', [0, 0.05, 0], null, 28); cyl(g, 0.035, 0.03, 0.01, K.filterM || 'blueP', [0, 0.103, 0], null, 28); } });
-  part('drain_plug', { n: 'Oil drain plug', sku: 'drain_plug', sys: 'Engine', par: 'E', p: [0, -0.221, -0.14], q: [0, -1, 0], lift: true, thr: true, tool: 'ratchet', dir: [0, -1, 0],
+  part('drain_plug', { n: 'Oil drain plug', sku: 'drain_plug', sys: 'Engine', par: 'oilpan', p: [0, -0.221, -0.14], q: [0, -1, 0], lift: true, thr: true, tool: 'ratchet', dir: [0, -1, 0],
     build(g) { cyl(g, 0.011, 0.011, 0.009, 'steel', [0, 0.005, 0], null, 6); cyl(g, 0.013, 0.013, 0.002, 'copper', [0, 0.0, 0], null, 16); } });
   // exhaust manifolds / headers to K.collector(s)
   [-1, 1].forEach(s => {
@@ -1696,8 +1674,7 @@ function buildBodyGT3(C) {
   tag(box(B, 0.03, 0.32, 1.7, 'blackM', [0.115, 0.34, -0.3]), 'Driveshaft tunnel'); tag(box(B, 0.03, 0.32, 1.7, 'blackM', [-0.115, 0.34, -0.3]), 'Driveshaft tunnel'); tag(box(B, 0.26, 0.03, 1.7, 'blackM', [0, 0.515, -0.3]), 'Driveshaft tunnel');
   tag(box(B, 1.5, 0.03, 1.0, 'blackM', [0, 0.56, -1.75]), 'Rear floor');
   tag(rbox(B, 0.5, 0.28, 0.42, 0.04, 'blackM', [-0.42, 0.33, -0.86]), 'Fuel cell');
-  tag(cylAlong(B, 0.03, 0.03, [0, 0.37, 0.52], [0, 0.36, -1.18], CF, 14), 'Carbon propshaft');
-  tag(rbox(B, 0.42, 0.3, 0.55, 0.04, 'castAlu', [0, 0.38, -1.48]), '6-speed sequential transaxle'); tag(cylZ(B, 0.07, 0.12, 'castAlu', [0, 0.36, -1.15], 20), 'Transaxle');
+  transaxleCase(B, { ...GT3TX, extra(G0) { gearZ(G0, 0.07, 0.024, 'iron', [0, 0.33, -1.25], 40, 0.02); cylX(G0, 0.03, 0.4, 'steel', [0, 0.33, -1.25], 14); } }, '6-speed sequential transaxle', tag); tag(cylZ(B, 0.07, 0.12, 'castAlu', [0, 0.36, -1.15], 20), 'Transaxle');
   tag(rbox(B, 0.36, 0.1, 0.3, 0.02, 'blackP', [-0.42, 0.63, -2.05]), 'Data logger box');
   contactShadow(2.06, 4.8, -0.03);
 }
@@ -1719,6 +1696,7 @@ function definePartsGT3() {
   kitFuses({ p: [-0.45, 0.32, 0.27], bay: false, ecu: 'ECU', lidName: 'Fuse panel cover', hornName: 'Rain light fuse (20A)' });
   kitECU({ p: [-0.42, 0.205, -0.4], name: 'ECU (race engine computer)', m: 'blackM', bay: false });
   defineV8Parts(GT3K);
+  defineTransGT3();
   kitRadiator({ p: [0, 0.43, 1.98], tilt: -0.6, w: 0.7, h: 0.4, fanP: [0, 0.379, 1.906], bay: true, tankM: 'alu', ports: [[0.375, 0.15, 0.019], [-0.375, -0.16, 0.021]] });
   kitHoses({ bay: true, hoseM: 'blueP', upper: [[0, 0.71, 1.42], [0.12, 0.735, 1.47], [0.3, 0.66, 1.62], [0.37, 0.56, 1.78], [0.375, 0.517, 1.841]], lower: [[-0.09, 0.48, 1.34], [-0.2, 0.39, 1.5], [-0.33, 0.3, 1.8], [-0.375, 0.27, 1.96], [-0.375, 0.261, 2.017]] });
   kitDegas({ p: [0.46, 0.66, 1.66], bay: true, name: 'Coolant header tank' });
@@ -1734,7 +1712,7 @@ const GT3K = {
   tenArm: [0.06, -0.05], wpOut: [-0.09, -0.1], starterP: [-0.27, -0.13, -0.22], filterM: 'red',
   collector: s => [s * 0.4, -0.13, -0.12], exM: 'steel',
   tank: { p: [-0.5, 0.6, 0.76], r: 0.08, h: 0.24, bay: true, lines: [[[-0.5, 0.48, 0.76], [-0.4, 0.3, 0.9], [-0.27, 0.22, 1.1]], [[-0.46, 0.7, 0.7], [-0.3, 0.6, 0.72], [-0.2, 0.52, 0.8]]] },
-  fixed(E, C, tag) { tag(cyl(E, 0.2, 0.17, 0.2, 'castAlu', [0, 0.0, -0.41], [PI / 2, 0, 0], 32), 'Clutch bellhousing'); tag(pulley(E, 0.035, 0.024, [0.2, 0.3, 0.375], { grooved: false }), 'Idler pulley (fixed)'); cylZ(E, 0.02, 0.04, 'castAlu', [0.2, 0.3, 0.345], 12); },
+  coverIdler: [0.2, 0.3], flex: { name: 'Flywheel', flywheel: true, r: 0.12, bolts: 8, req: ['clutch'] },
 };
 
 function buildExtrasGT3(C, E) {
@@ -1758,9 +1736,9 @@ VEH.gt3 = {
   cyl: 8, ign: 'cop', eng: () => ENG_GT3, build: { body: buildBodyGT3, fixed: (E, C) => buildV8Fixed(E, C, GT3K), parts: definePartsGT3, extras: buildExtrasGT3 }, onJob: onJobGT3,
   psi: 21, hoodName: 'hood', hoodBtn: 'hood', labor: 1.8, deposit: 12000, seize: 9500, padTop: 0.15, oilFill: 'oilcap', oilFillTxt: 'the dry-sump oil tank (open its cap first)', team: true, dtc: COP_DTC, mafMul: 1.6,
   tips: [[0.98, 0.2, -0.88, [0.5, 0, -0.1]], [-0.98, 0.2, -0.88, [-0.5, 0, -0.1]]], steam: [0, 0.9, 1.5], prop: [[0.55, 0.72, 2.0], [0.55, 2.05, 1.05]], jumpBox: [-0.2, 0.25, -0.15], charger: [-0.18, 0.26, 0.28],
-  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'fan', 'throttle_body', 'hood', 'intake_tube'],
+  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'fan', 'throttle_body', 'hood', 'intake_tube', 'oilpan', 'timing_cover', 'bellhousing', 'gearbox_cover'],
   views: h => ({ bay: [[0.05, 1.95 + h, 2.75], [0, 0.66 + h, 1.15]], front: [[0.0, 1.0 + h, 3.6], [0, 0.45 + h, 1.7]], left: [[1.9, 1.45 + h, 1.6], [0.25, 0.6 + h, 1.1]], right: [[-1.05, 1.95 + h, 0.25], [-0.4, 0.25 + h, 0.05]], under: [[1.1, Math.max(0.3, h - 0.75), 2.4], [0, h + 0.2, 0.8]], whlf: [[2.1, 0.7 + h, 2.35], [0.83, 0.34 + h, 1.36]], all: [[4.4, 2.3, 4.9], [0, 0.55 + h * 0.6, 0]] }),
-  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cmp', 'ect', 'loose', 'killsw', 'combo'],
+  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cmp', 'ect', 'loose', 'killsw', 'headgasket', 'timing', 'knock', 'shifting', 'slipping', 'combo'],
   paints: () => [['Team white / black', 0xe8e8e4], ['Papaya orange', 0xe26a1b], ['Racing green', 0x16492f], ['Matte black', 0x1a1b1d], ['Electric blue', 0x1d5fd0], ['Signal yellow', 0xf1c21a], ['Crimson', 0xa3141c]],
   customer: () => `${pick(FIRST)} ${pick(LAST)} (crew chief, ${pick(['Apex', 'Redline', 'Lakeside', 'Northshore', 'Coastal', 'Ironwood', 'Summit'])} Racing)`,
   vin: () => 'GT3-' + String(ri(10, 99)) + '-' + String(ri(100, 999)), odo: () => ri(8, 64) + ' engine hours',
@@ -1770,6 +1748,8 @@ VEH.gt3 = {
   tips2: '<li><b>Totally dead race car</b>: check the battery master (kill) switch – measure voltage across it.</li>',
   snd: { a: 58, b: 170, unev: 0.28 }, comp: [175, 215], battCCA: 400,
   complaints: {
+    headgasket: ['Driver reports a misfire and the water temp creeping up every stint. Crew is topping up coolant between sessions and there is white smoke on the in-lap.'], timing: ['Engineer heard a rattle on fire-up and the ECU logged a cam/crank correlation fault. Check the timing drive before qualifying.'], knock: ['Oil pressure dipped in the long corners last session and now there is a knock on the overrun. Driver parked it.'],
+    shifting: ['Car jumps out of 4th under power and grinds going into 5th. Driver nearly spun it on the straight.'], slipping: ['Clutch is slipping on corner exit – revs flare but the car doesn\'t drive. Stack is probably worn.'],
     drained: ['Car sat in the transporter all week with the data logger powered. Now it just clicks.', 'Left the dash powered in the paddock overnight. Starter clicks fast, won\'t turn over.'],
     alternator: ['Driver radioed a charging warning, then the dash went dark on the cool-down lap. We pushed it in.'],
     squeal: ['Belt chirps on every cold start in the paddock. Want it sorted before qualifying.'],
@@ -1904,7 +1884,7 @@ function buildBodyZR1(C) {
   tag(box(B, 1.16, 0.62, 0.03, 'bay', [0, 0.67, -0.55]), 'Bulkhead (cabin rear wall)');
   tag(box(B, 1.16, 0.3, 0.03, 'bay', [0, 0.8, -1.97]), 'Engine bay rear wall');
   [1, -1].forEach(s => tag(box(B, 0.5, 0.03, 1.55, 'blackM', [s * 0.38, 0.165, 0.22]), 'Floor'));
-  tag(rbox(B, 0.5, 0.4, 0.7, 0.05, 'castAlu', [0, 0.45, -1.65]), '8-speed dual-clutch transaxle');
+  transaxleCase(B, { ...ZR1TX, box: [-0.25, 0.25, 0.25, 0.65, -2.0, -1.3], extra(G0) { rbox(G0, 0.48, 0.38, 0.012, 0.004, 'castAlu', [0, 0.45, -1.435]); [-1, 1].forEach(s => rbox(G0, 0.03, 0.014, 0.12, 0.004, 'castAlu', [s * 0.22, 0.257, -1.37])); } }, '8-speed dual-clutch transaxle', tag);
   [1, -1].forEach(s => tag(rbox(B, 0.3, 0.16, 0.3, 0.05, 'steel', [s * 0.45, 0.33, -2.15]), 'Muffler'));
   contactShadow(2.0, 4.66, -0.05);
 }
@@ -1924,6 +1904,7 @@ function definePartsZR1() {
   kitECU({ p: [0.02, 0.405, 1.28], name: 'ECM (engine computer)', bay: 'frunk' });
   kitMaster({ p: [0.32, 0.56, 1.16], bay: 'frunk', name: 'Brake booster / master cylinder (e-boost)' });
   defineV8Parts(ZR1K);
+  defineTransZR1();
   PD.thermostat.req = ['ect']; PD.waterpump.req = ['belt']; PD.throttle_body.req = ['chargepipe_l'];
   kitRadiator({ p: [0, 0.39, 2.0], tilt: -0.25, w: 0.72, h: 0.3, fanP: [0, 0.369, 1.917], bay: 'frunk', tankM: 'blackP', ports: [[0.385, 0.1, 0.019], [-0.385, -0.1, 0.021]] });
   kitHoses({ bay: 'frunk', upper: [[0.385, 0.48, 1.935], [0.36, 0.46, 1.86], [0.3, 0.36, 1.78], [0.25, 0.3, 1.74]], lower: [[-0.385, 0.28, 1.955], [-0.36, 0.27, 1.88], [-0.3, 0.27, 1.8], [-0.25, 0.3, 1.74]] });
@@ -1958,7 +1939,7 @@ const ZR1K = {
   plenumExtra(g) { [1, -1].forEach(s => { rbox(g, 0.1, 0.07, 0.42, 0.02, 'blackM', [s * 0.07, 0.1, 0], null); for (let i = 0; i < 6; i++) box(g, 0.004, 0.06, 0.4, 'alu', [s * 0.07 + (i - 2.5) * 0.014, 0.105, 0]); }); },
   collector: s => [s * 0.39, 0.06, -0.3], exM: 'rust', exReq: s => ['turbo_' + (s > 0 ? 'l' : 'r')],
   tank: { p: [-0.46, 0.72, -0.75], r: 0.075, h: 0.26, bay: true, lines: [[[-0.46, 0.6, -0.75], [-0.49, 0.4, -0.88], [-0.35, 0.25, -0.97]], [[-0.42, 0.82, -0.8], [-0.3, 0.74, -0.84], [-0.22, 0.6, -0.88]]] },
-  fixed(E, C, tag) { tag(rbox(E, 0.42, 0.34, 0.12, 0.03, 'castAlu', [0, 0.0, -0.36]), 'Bellhousing / clutch housing'); tag(pulley(E, 0.035, 0.024, [0.17, 0.3, 0.375], { grooved: false }), 'Idler pulley (fixed)'); cylZ(E, 0.02, 0.04, 'castAlu', [0.17, 0.3, 0.345], 12); },
+  coverIdler: [0.17, 0.3], flex: { name: 'Flywheel / flexplate', flywheel: true, r: 0.12, bolts: 8, req: ['dual_clutch'] },
 };
 function buildExtrasZR1(C, E) {
   const t = (o, n) => { o.userData.fixed = n; return o; };
@@ -1976,12 +1957,13 @@ function buildExtrasZR1(C, E) {
 }
 VEH.zr1 = {
   id: 'zr1', short: 'Corvette ZR1', name: 'C8 Corvette ZR1 (5.5L twin-turbo V8)', title: 'C8 Corvette ZR1', scan: 'ZR1 5.5L TT', manual: 'C8 Corvette ZR1 – 5.5L twin-turbo DOHC V8, mid-engine',
+  complaints: { shifting: ['TRANSMISSION SERVICE message on the dash. Shifts are slow and harsh, and twice it dropped into limp mode on the highway.'], slipping: ['Under hard acceleration the revs flare on the upshifts and the transmission light comes on. It feels like it is slipping.'] },
   cyl: 8, ign: 'cop', eng: () => ENG_ZR1, build: { body: buildBodyZR1, fixed: (E, C) => buildV8Fixed(E, C, ZR1K), parts: definePartsZR1, extras: buildExtrasZR1 },
   psi: 30, hoodName: 'engine cover', hoodBtn: 'engine lid', labor: 1.5, deposit: 16000, seize: 12000, padTop: 0.15, oilFill: 'oilcap', oilFillTxt: 'the dry-sump oil tank in the engine bay (open its cap first)', dtc: COP_DTC, mafMul: 1.8,
   tips: [[0.56, 0.3, -2.5], [-0.56, 0.3, -2.5]], steam: [0, 1.0, -0.8], prop: null, jumpBox: [0.0, 0.44, 1.68], charger: [0.12, 0.45, 1.45],
-  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'throttle_body', 'hood', 'frunk', 'intake_tube', 'chargepipe_l', 'chargepipe_r'],
+  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'throttle_body', 'hood', 'frunk', 'intake_tube', 'chargepipe_l', 'chargepipe_r', 'oilpan', 'timing_cover', 'dct_pan', 'gearbox_cover', 'clutch_cover'],
   views: h => ({ bay: [[0.05, 2.05 + h, -2.75], [0, 0.72 + h, -1.0]], front: [[0.0, 1.35 + h, 3.3], [0, 0.42 + h, 1.5]], left: [[1.95, 1.5 + h, -0.55], [0.25, 0.62 + h, -0.95]], right: [[-1.95, 1.5 + h, -0.55], [-0.25, 0.62 + h, -0.95]], under: [[1.1, Math.max(0.3, h - 0.75), -2.6], [0, h + 0.2, -1.1]], whlf: [[2.05, 0.7 + h, 2.35], [0.815, 0.34 + h, 1.36]], all: [[4.4, 2.3, 4.9], [0, 0.55 + h * 0.6, 0]] }),
-  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'boost', 'combo'],
+  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'boost', 'headgasket', 'timing', 'knock', 'shifting', 'slipping', 'combo'],
   paints: () => [['Torch red', 0xb5121b], ['Arctic white', 0xeceeee], ['Black', 0x121314], ['Hyper gray', 0x5d6166], ['Bright yellow', 0xf2c20f], ['Ocean blue', 0x1e4f9e], ['Orange', 0xe0601c]],
   vin: () => '1G1YF2D3' + ri(0, 9) + 'S5' + String(ri(100000, 999999)), odo: () => (ri(2, 19) * 1000 + ri(0, 999)).toLocaleString() + ' mi',
   woSpec: 'tires 30 psi cold (275/30ZR20 · 345/25ZR21) · oil 5W-50, 8 qt dry sump · coolant 50/50 · charging 13.8–14.7 V · coil-on-plug',
@@ -2023,6 +2005,810 @@ VEH.zr1.cat = {
   master_cyl: ['Brake booster / master (e-boost)', 1890], caliper: ['Brake caliper (carbon-ceramic system)', 1690], pads: ['Brake pads (one wheel)', 289, 0, 'New pads are 12 mm; replace under 3 mm.'], rotor: ['Carbon-ceramic rotor', 3890, 0, 'Replace if cracked or scored.'],
   wheel: ['Forged wheel & tire', 2190, 0, '20-in front / 21-in rear with a mounted tire.'], tire: ['Performance tire', 520, 0, 'Mount it on a removed wheel (Inventory → wheel → Mount new tire).'], oil: ['Engine oil 5W-50 (8 qt, dry sump)', 119, 0, 'Hold it, open the oil tank cap, then click the cap. One jug = full.'],
 };
+// engine internals & driveline
+Object.assign(VEH.gt3.cat, {
+  head_1: ['Race cylinder head, bank 1 (CNC-ported)', 2900, 400], head_2: ['Race cylinder head, bank 2 (CNC-ported)', 2900, 400], headgasket: ['Head gasket, race MLS (either bank)', 189, 0, 'Never reuse one.'],
+  camcaps: ['Cam bearing cap ladder', 420], cam_in: ['Intake camshaft (race grind)', 890], cam_ex: ['Exhaust camshaft (race grind)', 890], followers: ['Roller finger followers (one bank)', 380],
+  timing_chain: ['Timing chain set (one bank)', 420], chain_tensioner: ['Timing chain tensioner & arm', 210], timing_cover: ['Front timing cover', 690],
+  oilpan: ['Dry-sump oil pan', 980], oil_pickup: ['Scavenge pickups & windage tray', 340], oil_pump: ['Pressure oil pump', 760], maincaps: ['Billet main caps & bearings', 1100], rodcap: ['Rod cap & bearing (billet rod)', 240], piston: ['Forged piston, rings & billet rod', 690], crankshaft: ['Billet crankshaft', 5400, 600], flexplate: ['Lightweight steel flywheel', 780],
+  harness: ['Race engine harness (mil-spec)', 3200], driveshaft: ['Carbon propshaft', 2400], bellhousing: ['Clutch bellhousing', 1250], clutch: ['Multi-plate race clutch (5.5 in)', 2900, 0, 'Replace when the stack height is under spec or it slips.'],
+  gearbox_cover: ['Gearbox rear cover', 640], gearbox_sump: ['Gearbox sump plate', 420], shift_actuator: ['Paddle-shift actuator', 3100, 0, 'Solenoid valve measures 4–6 Ω.'], selector: ['Selector barrel & shift forks', 1850, 0, 'Worn forks let it jump out of gear.'], gear_cluster: ['Gear cluster (6 speeds, ratio set A)', 9800],
+});
+Object.assign(VEH.zr1.cat, {
+  head_1: ['Cylinder head, bank 1 (w/ valvetrain)', 3400, 500], head_2: ['Cylinder head, bank 2 (w/ valvetrain)', 3400, 500], headgasket: ['Head gasket, MLS (either bank)', 160, 0, 'Never reuse one.'],
+  camcaps: ['Cam bearing cap ladder', 380], cam_in: ['Intake camshaft', 980], cam_ex: ['Exhaust camshaft', 980], followers: ['Roller finger followers (one bank)', 340],
+  timing_chain: ['Timing chain set (one bank)', 390], chain_tensioner: ['Timing chain tensioner & arm', 190], timing_cover: ['Front timing cover', 640],
+  oilpan: ['Dry-sump oil pan', 890], oil_pickup: ['Scavenge pickups & windage tray', 310], oil_pump: ['Pressure oil pump', 720], maincaps: ['Main caps & bearings', 960], rodcap: ['Rod cap & bearing', 210], piston: ['Forged piston, rings & rod', 640], crankshaft: ['Flat-plane forged crankshaft', 6200, 800], flexplate: ['Flywheel / flexplate', 690],
+  harness: ['Engine wiring harness', 2900], clutch_cover: ['Clutch housing access cover', 380], dual_clutch: ['Dual-clutch module', 6400, 900, 'Wet dual clutch. A slipping clutch sets P0811.'],
+  dct_pan: ['Transaxle oil pan', 560], mechatronic: ['Mechatronic unit (TCM & valve body)', 4800, 700, 'Programmed to VIN. Solenoids measure 4–6 Ω.'], gearbox_cover: ['Transaxle rear cover', 720], gear_cluster: ['Gear shafts (odd & even)', 11800],
+});
+
+// ---------- engine internals: block casting, heads & valvetrain, timing drive, lubrication, rotating assembly ----------
+// Every internal part uses an identity transform in engine space (E). Bank-local geometry lives in a sub-group that
+// carries the bank basis (x across the head – outward = s·x, y along the bore axis, z = engine z), so other parts
+// (plugs, injectors, drain plug…) can be re-parented onto these parts with unchanged coordinates.
+const EI = { banks: [], cyl: {}, throws: [], mains: [] };
+function eiMats() {
+  if (M.boreW) return;
+  M.boreW = std({ color: 0xa7acb1, metalness: 0.9, roughness: 0.24, side: THREE.BackSide });
+  M.jacket = std({ color: 0x2c2e31, metalness: 0.3, roughness: 0.9 });
+  M.pistonM = std({ color: 0xc6c9cc, metalness: 0.65, roughness: 0.4 });
+  M.crown = std({ color: 0x57534e, metalness: 0.3, roughness: 0.78 });
+  M.forged = std({ color: 0x5f656b, metalness: 0.85, roughness: 0.42 });
+  M.journal = std({ color: 0xdadde1, metalness: 1, roughness: 0.13 });
+  M.bearingSh = std({ color: 0xb48d4c, metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide });
+  M.mls = std({ color: 0x3e4741, metalness: 0.55, roughness: 0.5 });
+  M.spring = std({ color: 0x9aa0a6, metalness: 0.85, roughness: 0.3 });
+  M.guide = std({ color: 0x2b2621, roughness: 0.5 });
+  M.castAluDS = std({ color: 0x8f9499, metalness: 0.6, roughness: 0.6, side: THREE.DoubleSide });
+  M.oilFilm = std({ color: 0x6b4a12, metalness: 0.2, roughness: 0.12, transparent: true, opacity: 0.55 });
+  TX.chain = canvasTex(128, 32, (g, w, h) => { g.fillStyle = '#141516'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 16) { g.fillStyle = '#9aa0a6'; g.fillRect(x + 1, 2, 14, 9); g.fillRect(x + 1, h - 11, 14, 9); g.fillStyle = '#5f656b'; g.fillRect(x + 5, 11, 6, h - 22); g.fillStyle = '#d0d4d8'; g.beginPath(); g.arc(x + 2, 6.5, 2.2, 0, PI * 2); g.arc(x + 2, h - 6.5, 2.2, 0, PI * 2); g.fill(); } }, { repeat: [1, 1] });
+  TX.chain.wrapS = TX.chain.wrapT = THREE.RepeatWrapping;
+}
+
+// ---------- geometry helpers ----------
+function shapeFrom(pts, holes) { const s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))); (holes || []).forEach(h => s.holes.push(h)); return s; }
+function extrudeGeo(shape, depth, bevel = 0, curveSegments = 20) { return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments }); }
+// polygon (x,y) extruded along engine z between z0..z1
+function zSlab(par, pts, z0, z1, m, holes, bevel = 0) { const g = extrudeGeo(shapeFrom(pts, holes), z1 - z0 - 2 * bevel, bevel); g.translate(0, 0, z0 + bevel); return mk(g, m, null, null, par); }
+// rectangle in local (x,z) with round holes [[x,z,r]], extruded along local y between y0..y1
+function ySlab(par, rect, y0, y1, m, holes, bevel = 0) {
+  const [x0, x1, z0, z1] = rect;
+  const s = shapeFrom([[x0, -z0], [x1, -z0], [x1, -z1], [x0, -z1]], (holes || []).map(([x, z, r]) => circlePath(x, -z, r)));
+  const g = extrudeGeo(s, y1 - y0 - 2 * bevel, bevel); g.rotateX(-PI / 2); g.translate(0, y0 + bevel, 0); return mk(g, m, null, null, par);
+}
+// a polyline thickened to one side (left of travel for t>0)
+function bandPts(pts, t) {
+  const nrm = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [-dy / L, dx / L]; };
+  const off = pts.map((p, i) => {
+    if (i === 0) { const n = nrm(p, pts[1]); return [p[0] + n[0] * t, p[1] + n[1] * t]; }
+    if (i === pts.length - 1) { const n = nrm(pts[i - 1], p); return [p[0] + n[0] * t, p[1] + n[1] * t]; }
+    const n1 = nrm(pts[i - 1], p), n2 = nrm(p, pts[i + 1]); let mx = n1[0] + n2[0], my = n1[1] + n2[1]; const L = Math.hypot(mx, my) || 1; mx /= L; my /= L; const k = t / Math.max(0.3, mx * n1[0] + my * n1[1]);
+    return [p[0] + mx * k, p[1] + my * k];
+  });
+  return [...pts, ...off.reverse()];
+}
+function bankGroup(par, b) { const g = new THREE.Group(); g.quaternion.copy(b.q); par.add(g); return g; }
+const BL = (b, x, y, z) => [b.s * b.n[0] * x + b.ax[0] * y, b.s * b.n[1] * x + b.ax[1] * y, z]; // bank-local -> engine
+const BP = (b, out, along, z = 0) => [b.n[0] * out + b.ax[0] * along, b.n[1] * out + b.ax[1] * along, z];
+const AX3 = b => [b.ax[0], b.ax[1], 0];
+const bankOf = c => EI.banks.find(b => b.cyls.includes(c));
+// helical coil spring along local y
+function coilSpring(par, r, wire, y0, y1, turns, m, p = [0, 0, 0], q) {
+  const pts = [], n = turns * 14; for (let i = 0; i <= n; i++) { const a = i / 14 * PI * 2; pts.push(V(Math.cos(a) * r, y0 + (y1 - y0) * i / n, Math.sin(a) * r)); }
+  const o = mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, wire, 5, false), m, p, null, par); if (q) o.quaternion.copy(q); return o;
+}
+// cam lobe / egg profile in the xy plane (nose along +x), extruded along z
+function lobeShape(rb, lift, nose = 0) { const pts = []; for (let i = 0; i < 36; i++) { const a = i / 36 * PI * 2, k = Math.pow(0.5 + 0.5 * Math.cos(a), 3.2); const r = rb + lift * k; pts.push([Math.cos(a + nose) * r, Math.sin(a + nose) * r]); } return shapeFrom(pts); }
+// sprocket: disc + tooth ring along local z
+function sprocket(par, r, w, m, p, teeth) {
+  const g = new THREE.Group(); g.position.set(...p); par.add(g);
+  cylZ(g, r - 0.002, w, m, [0, 0, 0], 32); cylZ(g, r * 0.42, w + 0.003, 'iron', [0, 0, 0], 16); cylZ(g, r * 0.14, w + 0.004, 'zinc', [0, 0, 0.001], 6);
+  const n = teeth || Math.max(14, Math.round(r * 700)); for (let i = 0; i < n; i++) { const a = i / n * PI * 2; box(g, 0.0042, 0.0045, w, m, [Math.cos(a) * r, Math.sin(a) * r, 0], [0, 0, a + PI / 2]); }
+  mergeMeshes(g); return g;
+}
+// wrap a closed path around circles (like a belt) – circles [{c:[x,y], r, s}] in travel order, s=1 wraps, -1 backside
+function wrapPath(L) {
+  const n = L.length, seg = [];
+  for (let i = 0; i < n; i++) {
+    const A = L[i], Bq = L[(i + 1) % n], dx = Bq.c[0] - A.c[0], dy = Bq.c[1] - A.c[1], Ln = Math.hypot(dx, dy), ux = dx / Ln, uy = dy / Ln;
+    const k = Bq.s * Bq.r - A.s * A.r, a = clamp(k / Ln, -1, 1), b = Math.sqrt(1 - a * a), mx = a * ux - b * (-uy), my = a * uy - b * ux;
+    seg.push({ p1: [A.c[0] - A.s * A.r * mx, A.c[1] - A.s * A.r * my], p2: [Bq.c[0] - Bq.s * Bq.r * mx, Bq.c[1] - Bq.s * Bq.r * my] });
+  }
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const P = L[i], arr = seg[(i - 1 + n) % n].p2, dep = seg[i].p1, ta = Math.atan2(arr[1] - P.c[1], arr[0] - P.c[0]), td = Math.atan2(dep[1] - P.c[1], dep[0] - P.c[0]);
+    let sw = P.s > 0 ? ta - td : td - ta; while (sw < 0) sw += PI * 2; while (sw > PI * 2) sw -= PI * 2;
+    const st = Math.max(2, Math.ceil(sw / 0.1)); for (let j = 0; j <= st; j++) { const t = ta + (P.s > 0 ? -1 : 1) * sw * j / st; pts.push([P.c[0] + Math.cos(t) * P.r, P.c[1] + Math.sin(t) * P.r]); }
+  }
+  return { pts: pts.filter((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.0015; }), seg };
+}
+// merge descendant meshes by material (skips sub-trees flagged noMerge). Keeps the part tag/userData of the root.
+function mergeMeshes(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), buckets = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || o.userData.bolt) return;
+    for (let p = o.parent; p && p !== root; p = p.parent) if (p.userData.noMerge || p.userData.spin) return;
+    if (!buckets.has(o.material)) buckets.set(o.material, []); buckets.get(o.material).push(o);
+  });
+  buckets.forEach((list, m) => {
+    if (list.length < 2) return;
+    const geos = list.map(o => { let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); return g; });
+    const uv = geos.every(g => g.attributes.uv), n = geos.reduce((a, g) => a + g.attributes.position.count, 0);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uvs = uv ? new Float32Array(n * 2) : null; let k = 0;
+    geos.forEach(g => { pos.set(g.attributes.position.array, k * 3); if (g.attributes.normal) nor.set(g.attributes.normal.array, k * 3); if (uv) uvs.set(g.attributes.uv.array, k * 2); k += g.attributes.position.count; g.dispose(); });
+    const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G2.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); if (uv) G2.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    list.forEach(o => { o.parent.remove(o); if (!Object.values(BG).includes(o.geometry)) o.geometry.dispose(); });
+    mk(G2, m, null, null, root);
+  });
+  return root;
+}
+
+// ---------- layout ----------
+function setupEI() {
+  eiMats();
+  const v8 = !!ENG.v8;
+  Object.assign(EI, {
+    v8, n: v8 ? 8 : 6, dohc: v8,
+    deck: v8 ? 0.25 : 0.235, gsk: 0.004, headTop: v8 ? 0.362 : 0.329,
+    boreR: v8 ? 0.044 : 0.046, thr: v8 ? 0.042 : 0.04, compH: 0.026,
+    deckW: v8 ? 0.21 : 0.17, headW: v8 ? 0.27 : 0.205,
+    zF: v8 ? 0.262 : 0.245, zR: v8 ? -0.305 : -0.285, panY: v8 ? -0.17 : -0.16, skirtX: v8 ? 0.19 : 0.18, wall: 0.009,
+    coverZ: v8 ? 0.3 : 0.27, barBot: 0.12, kAlong: v8 ? 0.14 : 0.152,
+    pinR: v8 ? 0.022 : 0.023, mainR: 0.028, pinHalf: v8 ? 0.0105 : 0.0125, mainHalf: v8 ? 0.016 : 0.0105,
+  });
+  EI.hb = EI.deck + EI.gsk; EI.rodL = EI.deck - 0.003 - EI.thr - EI.compH; EI.slabT = v8 ? 0.03 : 0.022; EI.y0 = EI.hb + EI.slabT;
+  EI.camA = EI.headTop - (v8 ? 0.026 : 0.024); EI.camX = v8 ? 0.068 : 0;
+  const sides = v8 ? [ENG.bank1, -ENG.bank1] : [-1, 1];
+  EI.banks = sides.map((s, i) => {
+    const ax = v8 ? [s * 0.70711, 0.70711] : [s * 0.5, 0.866], n = v8 ? [s * 0.70711, -0.70711] : [s * 0.866, -0.5];
+    const cyls = v8 ? bankCyls(s) : (s < 0 ? [1, 2, 3] : [4, 5, 6]);
+    const m = new THREE.Matrix4().makeBasis(V(s * n[0], s * n[1], 0), V(ax[0], ax[1], 0), V(0, 0, 1));
+    return { s, ax, n, cyls, no: i + 1, key: String(i + 1), q: new THREE.Quaternion().setFromRotationMatrix(m), ang: Math.atan2(ax[1], ax[0]), name: `bank ${i + 1} (${s > 0 ? 'driver' : 'passenger'})`, chainZ: EI.zF + (i ? 0.0145 : 0.006) + (v8 ? 0.014 : 0) };
+  });
+  EI.banks.forEach(b => { const z = b.cyls.map(c => ENG.cz[c]); b.sp = Math.abs(z[0] - z[1]); b.jz = [EI.zF - 0.02, ...z.slice(0, -1).map(q => q - b.sp / 2), z[z.length - 1] - b.sp / 2]; b.hz0 = EI.zR + 0.015; });
+  EI.cyl = {};
+  EI.banks.forEach(b => b.cyls.forEach(c => { const k = ENG.firing.indexOf(c); EI.cyl[c] = { c, b, z: ENG.cz[c], psi: b.ang + k * 4 * PI / EI.n, a: b.ax }; }));
+  const sorted = Object.values(EI.cyl).sort((a, b) => b.z - a.z);
+  EI.throws = []; for (let i = 0; i < sorted.length; i += 2) EI.throws.push({ f: sorted[i], r: sorted[i + 1], T: (sorted[i].z + sorted[i + 1].z) / 2 });
+  const sp = EI.throws[0].T - EI.throws[1].T; EI.mains = [EI.throws[0].T + sp / 2, ...EI.throws.map(t => t.T - sp / 2)];
+  EI.ang = 0; EI.park = false;
+}
+function pistonPose(c, th) {
+  const C = EI.cyl[c], a = C.a, phi = C.psi - th, px = EI.thr * Math.cos(phi), py = EI.thr * Math.sin(phi);
+  const u = px * a[0] + py * a[1], w = -px * a[1] + py * a[0], d = u + Math.sqrt(EI.rodL * EI.rodL - w * w);
+  return { P: V(px, py, C.z), W: V(a[0] * d, a[1] * d, C.z), d };
+}
+function rodMatrix(c, th) { const { P, W } = pistonPose(c, th), y = W.clone().sub(P).normalize(), z = V(0, 0, 1), x = y.clone().cross(z).normalize(); return new THREE.Matrix4().makeBasis(x, y, z).setPosition(P); }
+function frameGroup(par, m) { const g = new THREE.Group(); m.decompose(g.position, g.quaternion, g.scale); par.add(g); return g; }
+
+// ---------- block casting (fixed) ----------
+function buildBlock(E, K, tag) {
+  const blk = K.blockM || 'iron', G0 = new THREE.Group(); E.add(G0);
+  const W = EI.deckW / 2, t = EI.wall, zF = EI.zF, zR = EI.zR;
+  const P2 = (b, out, along) => BP(b, out, along).slice(0, 2);
+  EI.banks.forEach(b => {
+    b.Do = P2(b, W, EI.deck); b.Di = P2(b, -W, EI.deck); b.Bk = P2(b, W, EI.kAlong); b.Sk = [b.s * EI.skirtX, b.Bk[1] - 0.02]; b.Ro = [b.s * EI.skirtX, EI.panY];
+    zSlab(G0, bandPts([b.Do, b.Bk, b.Sk, b.Ro], b.s > 0 ? -t : t), zR, zF, blk);
+  });
+  const L = EI.banks.find(b => b.s < 0), R = EI.banks.find(b => b.s > 0);
+  const vAlong = R.n[0] * W / R.ax[0], Vp = [0, R.ax[1] * vAlong - R.n[1] * W]; EI.valleyY = Vp[1];
+  zSlab(G0, bandPts([L.Di, Vp, R.Di], -t), zR, zF, blk);
+  // decks, barrels, jacket floors, freeze plugs
+  EI.banks.forEach(b => {
+    const bg = bankGroup(G0, b), cz = b.cyls.map(c => ENG.cz[c]);
+    const holes = cz.map(z => [0, z, EI.boreR + 0.0006]);
+    cz.forEach(z => [-1, 1].forEach(sx => holes.push([sx * (EI.boreR + 0.013), z + 0.01 * sx, 0.0042])));
+    [cz[0] + b.sp / 2, ...cz.map(z => z - b.sp / 2)].forEach(z => [-1, 1].forEach(sx => holes.push([sx * (W - 0.016), z, 0.0048])));
+    ySlab(bg, [-W, W, zR, zF], EI.deck - 0.016, EI.deck, blk, holes);
+    const jf = Math.max(EI.kAlong + 0.004, vAlong + 0.006);
+    ySlab(bg, [-W + t * 0.5, W - t * 0.5, zR + 0.01, zF - 0.01], jf, jf + 0.007, M.jacket, cz.map(z => [0, z, EI.boreR + 0.0045]));
+    cz.forEach(z => {
+      const len = EI.deck - EI.barBot;
+      mk(new THREE.CylinderGeometry(EI.boreR, EI.boreR, len, 36, 1, true), M.boreW, [0, EI.barBot + len / 2, z], null, bg);
+      mk(new THREE.CylinderGeometry(EI.boreR + 0.0045, EI.boreR + 0.0045, EI.deck - 0.016 - EI.barBot, 28, 1, true), M.jacket, [0, (EI.deck - 0.016 + EI.barBot) / 2, z], null, bg);
+      torus(bg, EI.boreR + 0.0023, 0.0023, blk, [0, EI.barBot, z], [PI / 2, 0, 0], 32, 6);
+    });
+    cz.slice(0, 2).forEach((z, i) => cyl(bg, 0.014, 0.014, 0.004, 'steel', [b.s * (W + 0.001), (EI.deck + EI.kAlong) / 2, z - b.sp / 2], [0, 0, PI / 2], 18));
+  });
+  // main bulkheads and pan rails, ribs
+  const xb = EI.skirtX - t, yb = EI.v8 ? 0.045 : 0.07, rm = EI.mainR + 0.0025;
+  const bh = [[-xb, 0], [-rm, 0]]; for (let i = 0; i <= 14; i++) { const a = PI - PI * i / 14; bh.push([Math.cos(a) * rm, Math.sin(a) * rm]); } bh.push([xb, 0], [xb, yb - 0.02], [xb - 0.02, yb], [-xb + 0.02, yb], [-xb, yb - 0.02]);
+  EI.mains.forEach(z => { zSlab(G0, bh, z - EI.mainHalf - 0.001, z + EI.mainHalf + 0.001, blk); [-1, 1].forEach(s => box(G0, 0.008, EI.panY > -0.165 ? 0.13 : 0.14, 0.012, blk, [s * (EI.skirtX + 0.003), EI.panY + 0.075, z])); });
+  [-1, 1].forEach(s => rbox(G0, 0.02, 0.009, zF - zR, 0.003, blk, [s * (EI.skirtX + 0.002), EI.panY + 0.0045, (zF + zR) / 2]));
+  // front & rear faces
+  const outline = [L.Ro, L.Sk, L.Bk, L.Do, L.Di, Vp, R.Di, R.Do, R.Bk, R.Sk, R.Ro];
+  zSlab(G0, outline, zF - 0.012, zF, blk, [circlePath(0, 0, 0.031)]);
+  zSlab(G0, outline, zR, zR + 0.012, blk, [circlePath(0, 0, 0.046)]);
+  // oil filter boss, knock sensors (V8 valley)
+  const fa = EI.v8 ? [0.215, -0.065, 0.1] : [0.215, -0.07, 0.05];
+  cylAlong(G0, 0.022, 0.022, [EI.skirtX - 0.004, fa[1] + 0.02, fa[2]], [fa[0] - 0.012, fa[1] + 0.012, fa[2]], blk, 16);
+  if (EI.v8) [0.1, -0.12].forEach(z => cyl(G0, 0.012, 0.012, 0.016, 'blackP', [0.03, EI.valleyY + 0.03, z], [0, 0, -PI / 4], 12));
+  mergeMeshes(G0); G0.traverse(o => { if (o.isMesh) { tag(o, K.blockName || 'Engine block (cast iron)'); CAR.xrFixed.push(o); } });
+}
+
+// ---------- internal parts ----------
+function defineEngineInternals(K) {
+  const v8 = EI.v8, B1 = EI.banks[0], B2 = EI.banks[1], HW = EI.headW / 2, keyOf = b => b.key;
+  const isV6 = !v8, bankParts = (pre) => EI.banks.map(b => pre + b.key);
+  // --- lower intake (V6) ---
+  if (isV6) {
+    const R = EI.banks.find(b => b.s > 0), pp = (out, along) => BP(R, out, along).slice(0, 2), r1 = pp(-(HW + 0.003), 0.247), r2 = pp(-(HW + 0.003), 0.332), r3 = pp(-0.089, 0.332), r4 = pp(-0.089, 0.336);
+    const half = [r1, r2, r3, r4, [r4[0], 0.34], [0, 0.34]], poly = [...half, ...half.slice(0, -1).reverse().map(p => [-p[0], p[1]])];
+    part('intake_lower', { n: 'Lower intake manifold', sku: 'intake_lower', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, drain: 'coolant', tool: 'ratchet', req: ['plenum', 'fuelrail', 'harness'], dir: [0, 1, 0],
+      bolts: [-0.2, 0, 0.18].flatMap(z => EI.banks.map(b => { const p = BP(b, -0.095, 0.338, z + b.s * 0.01); return [p[0], p[1], p[2], b.ax[0], b.ax[1], 0, 0.85]; })),
+      build(g) {
+        zSlab(g, poly, EI.zR + 0.02, EI.zF - 0.015, 'castAlu', null, 0.003);
+        [1, 2, 3, 4, 5, 6].forEach(c => { const s = c <= 3 ? -1 : 1; cyl(g, 0.012, 0.012, 0.008, 'castAlu', [s * 0.055, 0.343, ENG.cz[c]], null, 16); rbox(g, 0.044, 0.008, 0.04, 0.003, 'castAlu', [s * 0.072, 0.343, ENG.cz[c]]); });
+        rbox(g, 0.05, 0.04, 0.07, 0.008, 'castAlu', [-0.06, 0.315, 0.255]);
+        [-0.04, 0.04].forEach(x => cylZ(g, 0.011, 0.04, 'castAlu', [x, 0.3, -0.27], 12));
+        tube(g, [[-0.04, 0.3, -0.29], [-0.08, 0.34, -0.33], [-0.18, 0.34, -0.38]], 0.012, 'hose', 20, 8); tube(g, [[0.04, 0.3, -0.29], [0.1, 0.33, -0.34], [0.2, 0.34, -0.38]], 0.012, 'hose', 20, 8);
+        mergeMeshes(g);
+      } });
+  }
+  // --- wiring harness ---
+  part('harness', { n: 'Engine wiring harness', sku: 'harness', sys: 'Electrical', par: 'E', p: [0, 0, 0], bay: true, tool: 'hand', dir: [0, 1, 0],
+    build(g) {
+      if (isV6) [1, -1].forEach(s => { tube(g, [[s * 0.12, 0.4, 0.26], [s * 0.13, 0.416, 0.1], [s * 0.135, 0.416, -0.1], [s * 0.11, 0.39, -0.3], [s * 0.06, 0.32, -0.36]], 0.008, 'blackP', 30, 6); [0.15, -0.0, -0.15].forEach(z => rbox(g, 0.018, 0.012, 0.022, 0.003, 'darkP', [s * 0.132, 0.41, z])); });
+      else EI.banks.forEach(b => { const s = b.s; tube(g, [[s * 0.155, 0.37, 0.27], [s * 0.158, 0.372, 0.1], [s * 0.158, 0.372, -0.12], [s * 0.14, 0.35, -0.3]], 0.007, 'blackP', 24, 6); [0.12, -0.05].forEach(z => rbox(g, 0.016, 0.012, 0.02, 0.003, 'darkP', [s * 0.157, 0.375, z])); });
+      rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [isV6 ? 0.06 : 0.12, isV6 ? 0.32 : 0.35, isV6 ? -0.36 : -0.31]);
+      mergeMeshes(g);
+    } });
+  // --- per bank: head, gasket, cam caps, cams, followers, timing chain, tensioner ---
+  EI.banks.forEach(b => {
+    const k = b.key, cz = b.cyls.map(c => ENG.cz[c]), X = out => b.s * out, zf = EI.zF, zr = b.hz0, y0 = EI.y0, ht = EI.headTop;
+    const vc = b.s > 0 ? 'valvecover_l' : 'valvecover_r', exm = b.s > 0 ? 'exman_l' : 'exman_r';
+    const headReq = [vc, 'chain_' + k, exm, 'harness', ...(isV6 ? ['intake_lower', ...b.cyls.map(c => 'plugwire_' + c)] : ['plenum', 'fuelrail', ...b.cyls.map(c => 'coil_' + c)]), ...(K.headReq ? K.headReq(b) : [])];
+    const boltRows = [cz[0] + b.sp / 2, ...cz.map(z => z - b.sp / 2)];
+    part('head_' + k, { n: 'Cylinder head, ' + b.name, sku: 'head_' + k, sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, drain: 'coolant', tool: 'ratchet', req: headReq, dir: AX3(b), heavy: true,
+      bolts: boltRows.flatMap(z => [-1, 1].map(sx => { const p = BL(b, sx * (HW - 0.022), y0, z); return [...p, b.ax[0], b.ax[1], 0, 1.3]; })),
+      build(g) { const bg = bankGroup(g, b); buildHead(bg, b, K); mergeMeshes(g); } });
+    part('headgasket_' + k, { n: 'Head gasket, ' + b.name, sku: 'headgasket', sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, drain: 'coolant', tool: 'hand', req: ['head_' + k], dir: AX3(b),
+      build(g) {
+        const bg = bankGroup(g, b), W = EI.deckW / 2, holes = cz.map(z => [0, z, EI.boreR + 0.0015]);
+        cz.forEach(z => [-1, 1].forEach(sx => holes.push([sx * (EI.boreR + 0.013), z + 0.01 * sx, 0.004])));
+        boltRows.forEach(z => [-1, 1].forEach(sx => holes.push([sx * (W - 0.016), z, 0.0055])));
+        ySlab(bg, [-W + 0.002, W - 0.002, EI.zR + 0.004, zf - 0.003], EI.deck, EI.deck + EI.gsk * 0.8, M.mls, holes);
+        cz.forEach(z => torus(bg, EI.boreR + 0.0028, 0.0014, 'steel', [0, EI.deck + EI.gsk * 0.8, z], [PI / 2, 0, 0], 36, 4));
+        mergeMeshes(g);
+      } });
+    // cam bearing caps
+    const cams = EI.dohc ? [['in', -EI.camX], ['ex', EI.camX]] : [['', 0]];
+    part('camcaps_' + k, { n: (EI.dohc ? 'Camshaft bearing cap ladder, ' : 'Camshaft bearing caps, ') + b.name, sku: 'camcaps', sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, tool: 'ratchet', req: [vc], dir: AX3(b),
+      bolts: EI.dohc ? b.jz.flatMap(z => cams.map(([, cx]) => { const p = BL(b, X(cx + Math.sign(cx) * 0.019), EI.camA + 0.014, z); return [...p, b.ax[0], b.ax[1], 0, 0.75]; }))
+        : b.jz.flatMap(z => [-1, 1].map(sx => { const p = BL(b, sx * 0.019, EI.camA + 0.014, z); return [...p, b.ax[0], b.ax[1], 0, 0.75]; })),
+      build(g) {
+        const bg = bankGroup(g, b);
+        b.jz.forEach(z => cams.forEach(([, cx]) => { rbox(bg, 0.05, 0.015, 0.016, 0.003, 'castAlu', [X(cx), EI.camA + 0.0065, z]); }));
+        if (EI.dohc) cams.forEach(([, cx]) => rbox(bg, 0.012, 0.008, b.jz[0] - b.jz[b.jz.length - 1] + 0.01, 0.003, 'castAlu', [X(cx + Math.sign(cx) * 0.019), EI.camA + 0.011, (b.jz[0] + b.jz[b.jz.length - 1]) / 2]));
+        mergeMeshes(g);
+      } });
+    cams.forEach(([kind, cx]) => {
+      const id = 'cam_' + (kind ? kind + '_' : '') + k, cp = BL(b, X(cx), EI.camA, 0);
+      part(id, { n: (kind === 'in' ? 'Intake camshaft, ' : kind === 'ex' ? 'Exhaust camshaft, ' : 'Camshaft, ') + b.name, sku: 'cam' + (kind ? '_' + kind : ''), sys: 'Engine internals', par: 'E', p: [cp[0], cp[1], 0], bay: true, tool: 'hand', req: ['camcaps_' + k, 'chain_' + k], dir: AX3(b), cam: { kind, bank: k },
+        build(g) {
+          const z0 = zr + 0.01, z1 = b.chainZ + 0.003;
+          cylZ(g, 0.0105, z1 - z0, 'journal', [0, 0, (z0 + z1) / 2], 18);
+          b.jz.forEach(z => cylZ(g, 0.0135, 0.015, 'journal', [0, 0, z], 24));
+          b.cyls.forEach(c => {
+            const C = EI.cyl[c], ph = (C.psi - b.ang) / 2;
+            const lobes = EI.dohc ? [[C.z + 0.017, 0], [C.z - 0.017, 0.12]] : [[C.z + 0.016, 0], [C.z - 0.016, 1]];
+            lobes.forEach(([z, sh]) => {
+              const nose = b.ang + PI + ph + (kind === 'in' || (!kind && sh) ? 1.95 : -1.95) + (EI.dohc ? sh : 0);
+              const lg = extrudeGeo(lobeShape(0.0158, 0.0085, nose), 0.0094, 0.0008, 12); lg.translate(0, 0, z - 0.0047); mk(lg, 'journal', null, null, g);
+            });
+          });
+          cylZ(g, 0.009, 0.004, 'steel', [0, 0, b.chainZ + 0.006], 6);
+          mergeMeshes(g);
+        } });
+    });
+    // followers / rockers (static), hydraulic lash adjusters live in the head
+    part('rockers_' + k, { n: (EI.dohc ? 'Roller finger followers, ' : 'Roller rocker arms, ') + b.name, sku: EI.dohc ? 'followers' : 'rockers', sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, tool: 'hand', req: cams.map(([kind]) => 'cam_' + (kind ? kind + '_' : '') + k), dir: AX3(b),
+      build(g) {
+        const bg = bankGroup(g, b);
+        valveLayout(b).forEach(v => {
+          const a = V(...v.piv), c = V(...v.tip), d = c.clone().sub(a), len = d.length(), mid = a.clone().add(c).multiplyScalar(0.5);
+          const o = rbox(bg, len + 0.012, 0.008, 0.011, 0.003, 'forged', [mid.x, (mid.y + v.rol[1]) / 2 + 0.001, mid.z]); o.rotation.z = Math.atan2(d.y, d.x);
+          cylZ(bg, 0.0058, 0.008, 'journal', [v.rol[0], v.rol[1], v.rol[2]], 14);
+        });
+        mergeMeshes(g);
+      } });
+    // timing chain set (crank sprocket + cam sprocket(s) + chain + fixed guide)
+    const camC = cams.map(([, cx]) => BL(b, X(cx), EI.camA, 0)), crankR = 0.024, camR = EI.dohc ? 0.034 : 0.04;
+    let ring = [{ c: [0, 0], r: crankR + 0.003, s: 1 }, ...camC.map(p => ({ c: [p[0], p[1]], r: camR + 0.003, s: 1 }))];
+    if (ring.length === 3 && ring[1].c[0] * ring[2].c[1] - ring[1].c[1] * ring[2].c[0] > 0) ring = [ring[0], ring[2], ring[1]]; // wrap clockwise
+    const wp = wrapPath(ring), cen = [ring.reduce((a, q) => a + q.c[0], 0) / ring.length, ring.reduce((a, q) => a + q.c[1], 0) / ring.length];
+    b.chain = { ring, wp, cen, camC, crankR, camR };
+    part('chain_' + k, { n: 'Timing chain & sprockets, ' + b.name, sku: 'timing_chain', sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, tool: 'hand', req: ['timing_cover', 'chaintens_' + k], dir: [0, 0, 1],
+      build(g) {
+        const z = b.chainZ, wp = b.chain.wp;
+        const tx = TX.chain.clone(); tx.needsUpdate = true; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; g.userData.chainTex = tx;
+        const cg = mk(beltGeometry(wp.pts, 0.009, 0.004), std({ map: tx, metalness: 0.75, roughness: 0.4, side: THREE.DoubleSide }), [0, 0, z], null, g);
+        const cs = sprocket(g, crankR, 0.008, 'steel', [0, 0, z], 18); cs.userData.spin = true; spinT(g, cs, 1);
+        camC.forEach(p => { const sp = sprocket(g, camR, 0.008, 'steel', [p[0], p[1], z], EI.dohc ? 36 : 40); sp.userData.spin = true; spinT(g, sp, 0.5); });
+        // fixed guide along the run that leaves the crank (tight side)
+        const sg = wp.seg[0], A = sg.p1, Bq = sg.p2, dx = Bq[0] - A[0], dy = Bq[1] - A[1], Ln = Math.hypot(dx, dy), cx = (A[0] + Bq[0]) / 2, cy = (A[1] + Bq[1]) / 2;
+        let nx = -dy / Ln, ny = dx / Ln; if ((cx - b.chain.cen[0]) * nx + (cy - b.chain.cen[1]) * ny < 0) { nx = -nx; ny = -ny; }
+        const gd = rbox(g, Ln * 0.72, 0.008, 0.015, 0.003, M.guide, [cx + nx * 0.0068, cy + ny * 0.0068, z]); gd.rotation.z = Math.atan2(dy, dx);
+        [0.2, 0.8].forEach(t => cylZ(g, 0.0045, 0.02, 'zinc', [A[0] + dx * t + nx * 0.014, A[1] + dy * t + ny * 0.014, z - 0.002], 8));
+        mergeMeshes(g);
+      } });
+    part('chaintens_' + k, { n: 'Timing chain tensioner & arm, ' + b.name, sku: 'chain_tensioner', sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, tool: 'ratchet', req: ['timing_cover'], dir: [0, 0, 1],
+      bolts: (() => { const t = tensionerSpot(b); return [[t.bx + t.ux * 0.02, t.by + t.uy * 0.02, b.chainZ + 0.012, 0, 0, 1, 0.75], [t.bx - t.ux * 0.02, t.by - t.uy * 0.02, b.chainZ + 0.012, 0, 0, 1, 0.75]]; })(),
+      build(g) {
+        const t = tensionerSpot(b), z = b.chainZ;
+        const arm = rbox(g, t.len * 0.75, 0.009, 0.015, 0.004, M.guide, [t.mx, t.my, z]); arm.rotation.z = t.rot;
+        cylZ(g, 0.006, 0.02, 'steel', [t.px, t.py, z], 10);
+        const body = rbox(g, 0.05, 0.022, 0.02, 0.005, 'castAlu', [t.bx, t.by, z + 0.002]); body.rotation.z = t.rot;
+        cylAlong(g, 0.006, 0.006, [t.bx - t.nx * 0.008, t.by - t.ny * 0.008, z], [t.mx + t.nx * 0.006, t.my + t.ny * 0.006, z], 'steel', 10);
+        mergeMeshes(g);
+      } });
+  });
+  // --- timing cover ---
+  const tcPts = isV6 ? [[-0.2, -0.15], [0.2, -0.15], [0.23, 0.06], [0.3, 0.3], [0.2, 0.37], [0.07, 0.3], [-0.07, 0.3], [-0.2, 0.37], [-0.3, 0.3], [-0.23, 0.06]]
+    : [[-0.22, -0.18], [0.22, -0.18], [0.27, 0.04], [0.39, 0.2], [0.25, 0.37], [0.13, 0.3], [-0.13, 0.3], [-0.25, 0.37], [-0.39, 0.2], [-0.27, 0.04]];
+  const tcBolts = isV6 ? [[-0.19, -0.13], [0.19, -0.13], [0.215, 0.06], [-0.215, 0.06], [0.27, 0.29], [-0.27, 0.29], [0.19, 0.345], [-0.19, 0.345], [0.0, 0.29], [0.0, -0.13]]
+    : [[-0.2, -0.16], [0.2, -0.16], [0.25, 0.04], [-0.25, 0.04], [0.36, 0.2], [-0.36, 0.2], [0.24, 0.345], [-0.24, 0.345], [0.0, 0.29], [0.0, -0.16]];
+  part('timing_cover', { n: 'Front timing cover', sku: 'timing_cover', sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, drain: 'coolant', req: ['balancer', 'waterpump', 'tensioner', 'idler', 'ckp', ...(isV6 ? [] : ['cmp', 'thermostat'])], dir: [0, 0, 1],
+    bolts: tcBolts.map(([x, y]) => [x, y, EI.coverZ + 0.042, 0, 0, 1, 0.8]),
+    build(g) {
+      const shell = extrudeZ(g, tcPts, 0.032, 'castAlu', 0.004, [0, 0, EI.coverZ + 0.004], [circlePath(0, 0, 0.034)]);
+      torus(g, 0.033, 0.004, 'rubber', [0, 0, EI.coverZ + 0.04], null, 28, 6);
+      tcBolts.forEach(([x, y]) => cylZ(g, 0.011, 0.006, 'castAlu', [x, y, EI.coverZ + 0.039], 12));
+      if (K.coverIdler) { const ip = K.coverIdler; pulley(g, 0.035, 0.024, [ip[0], ip[1], ENG.beltZ], { grooved: false }); cylZ(g, 0.02, 0.04, 'castAlu', [ip[0], ip[1], ENG.beltZ - 0.03], 12); }
+      mergeMeshes(g);
+    } });
+  // --- lubrication & bottom end ---
+  const panReq = ['drain_plug'];
+  part('oilpan', { n: K.panName || 'Oil pan', sku: 'oilpan', sys: 'Engine internals', par: 'E', p: [0, 0, 0], lift: true, drain: 'oil', req: [], dir: [0, -1, 0],
+    bolts: [EI.zF - 0.03, 0.0, EI.zR + 0.03].flatMap(z => [-1, 1].map(s => [s * (EI.skirtX - 0.006), EI.panY - 0.007, z, 0, -1, 0, 0.8])).concat([[0, EI.panY - 0.007, EI.zF - 0.012, 0, -1, 0, 0.8], [0, EI.panY - 0.007, EI.zR + 0.012, 0, -1, 0, 0.8]]),
+    build(g) { K.panBuild ? K.panBuild(g) : panV6(g); mergeMeshes(g); } });
+  part('oil_pickup', { n: v8 ? 'Scavenge pickups & windage tray' : 'Oil pickup tube & windage tray', sku: 'oil_pickup', sys: 'Engine internals', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['oilpan'], dir: [0, -1, 0],
+    bolts: [[-0.12, EI.panY + 0.009, 0.02, 0, -1, 0, 0.7], [0.12, EI.panY + 0.009, -0.06, 0, -1, 0, 0.7]],
+    build(g) {
+      const xb = EI.skirtX - 0.014, hl = []; for (let i = -3; i <= 3; i++) for (let j = 0; j < 9; j++) { const z = EI.zR + 0.05 + j * (EI.zF - EI.zR - 0.1) / 8; hl.push([i * 0.045, z, 0.007]); }
+      ySlab(g, [-xb, xb, EI.zR + 0.02, EI.zF - 0.02], EI.panY + 0.009, EI.panY + 0.012, 'steel', hl);
+      if (v8) { [0.18, 0.02, -0.16].forEach(z => { tube(g, [[0, EI.panY + 0.004, z], [-0.1, EI.panY + 0.004, z], [-0.2, -0.13, z * 0.6 + 0.05]], 0.011, 'steel', 16, 8); cyl(g, 0.026, 0.026, 0.006, 'steel', [0, EI.panY - 0.006, z], null, 20); }); }
+      else { const zm = EI.mains[EI.mains.length - 1]; tube(g, [[0.06, -0.11, zm + 0.03], [0.07, -0.15, zm + 0.05], [0.04, -0.235, -0.13], [0, -0.255, -0.13]], 0.011, 'steel', 20, 8); cyl(g, 0.034, 0.034, 0.01, 'steel', [0, -0.262, -0.13], null, 24); cyl(g, 0.03, 0.03, 0.012, std({ map: TX.grille, metalness: 0.6, roughness: 0.4 }), [0, -0.268, -0.13], null, 24); }
+      mergeMeshes(g);
+    } });
+  part('oil_pump', { n: 'Oil pump', sku: 'oil_pump', sys: 'Engine internals', par: 'E', p: [0, 0, 0], lift: !v8, bay: v8, tool: 'ratchet', req: v8 ? ['chain_1', 'chain_2'] : ['oil_pickup'], dir: v8 ? [0, 0, 1] : [0, -1, 0],
+    bolts: v8 ? [[0.05, 0.045, EI.zF + 0.018, 0, 0, 1, 0.75], [-0.05, 0.045, EI.zF + 0.018, 0, 0, 1, 0.75], [0.055, -0.05, EI.zF + 0.018, 0, 0, 1, 0.75], [-0.055, -0.05, EI.zF + 0.018, 0, 0, 1, 0.75]]
+      : [[-0.038, -0.122, EI.mains[EI.mains.length - 1], 0, -1, 0, 0.75], [0.038, -0.122, EI.mains[EI.mains.length - 1], 0, -1, 0, 0.75]],
+    build(g) {
+      if (v8) { extrudeZ(g, [[-0.075, -0.07], [0.075, -0.07], [0.085, 0.02], [0.05, 0.065], [-0.05, 0.065], [-0.085, 0.02]], 0.014, 'castAlu', 0.002, [0, 0, EI.zF + 0.002], [circlePath(0, 0, 0.03)]); cylZ(g, 0.055, 0.004, 'steel', [0, 0, EI.zF + 0.017], 30); torus(g, 0.03, 0.003, 'rubber', [0, 0, EI.zF + 0.017], null, 24, 6); }
+      else { const z = EI.mains[EI.mains.length - 1]; rbox(g, 0.1, 0.038, 0.07, 0.008, 'castAlu', [0, -0.102, z]); [-1, 1].forEach(s => rbox(g, 0.016, 0.04, 0.018, 0.004, 'castAlu', [s * 0.038, -0.064, z])); cylAlong(g, 0.016, 0.016, [0.04, -0.11, z], [0.06, -0.11, z + 0.03], 'castAlu', 12); }
+      mergeMeshes(g);
+    } });
+  const capW = v8 ? 0.13 : 0.11;
+  part('maincaps', { n: (v8 ? 'Main bearing caps (5)' : 'Main bearing caps (4)'), sku: 'maincaps', sys: 'Engine internals', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['oil_pickup', ...(v8 ? [] : ['oil_pump'])], dir: [0, -1, 0],
+    bolts: EI.mains.flatMap(z => [-1, 1].map(s => [s * (capW / 2 - 0.012), -0.044, z, 0, -1, 0, 1.05])),
+    build(g) {
+      const rm = EI.mainR + 0.0025, pts = [[-capW / 2, 0], [-rm, 0]]; for (let i = 0; i <= 14; i++) { const a = PI + PI * i / 14; pts.push([Math.cos(a) * rm, Math.sin(a) * rm]); } pts.push([capW / 2, 0], [capW / 2, -0.03], [capW / 2 - 0.016, -0.044], [-capW / 2 + 0.016, -0.044], [-capW / 2, -0.03]);
+      EI.mains.forEach(z => { zSlab(g, pts.slice().reverse(), z - EI.mainHalf, z + EI.mainHalf, K.blockM || 'iron'); mk(new THREE.CylinderGeometry(EI.mainR + 0.0012, EI.mainR + 0.0012, EI.mainHalf * 2 - 0.002, 24, 1, true, -PI / 2, PI), M.bearingSh, [0, 0, z], [PI / 2, 0, 0], g); });
+      mergeMeshes(g);
+    } });
+  // rotating assembly
+  for (const c of Object.keys(EI.cyl).map(Number).sort((a, b) => a - b)) {
+    const b = bankOf(c), m0 = rodMatrix(c, 0), rd = V(0, -1, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(m0)).normalize();
+    const bp = s => V(s * 0.026, -0.012, 0).applyMatrix4(m0);
+    part('rodcap_' + c, { n: `Connecting rod cap & bearing #${c}`, sku: 'rodcap', sys: 'Engine internals', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['oil_pickup'], dir: [rd.x, rd.y, rd.z], cyl: c, anim: 'rod',
+      bolts: [-1, 1].map(s => { const p = bp(s); return [p.x, p.y, p.z, rd.x, rd.y, rd.z, 0.62]; }),
+      build(g) { const f = frameGroup(g, m0); rodBigEnd(f, -1); mergeMeshes(g); } });
+    part('piston_' + c, { n: `Piston & connecting rod #${c}`, sku: 'piston', sys: 'Engine internals', par: 'E', p: [0, 0, 0], bay: true, tool: 'hand', req: ['headgasket_' + b.key, 'rodcap_' + c], dir: AX3(b), cyl: c, anim: 'piston',
+      build(g) {
+        const pp = pistonPose(c, 0), pg = new THREE.Group(); pg.position.copy(pp.W); pg.quaternion.copy(b.q); g.add(pg); pg.userData.noMerge = true;
+        buildPiston(pg); const rg = frameGroup(g, m0); rg.userData.noMerge = true; buildRod(rg);
+        mergeMeshes(pg); mergeMeshes(rg); g.userData.pg = pg; g.userData.rg = rg;
+      } });
+  }
+  part('crank', { n: 'Crankshaft', sku: 'crankshaft', sys: 'Engine internals', par: 'E', p: [0, 0, 0], lift: true, tool: 'hand', heavy: true, req: ['maincaps', ...Object.keys(EI.cyl).map(c => 'rodcap_' + c), 'chain_1', 'chain_2', 'flexplate', 'balancer', ...(v8 ? ['oil_pump'] : [])], dir: [0, -1, 0], anim: 'crank',
+    build(g) { buildCrank(g); mergeMeshes(g); } });
+  const fx = K.flex || {};
+  part('flexplate', { n: fx.name || 'Flexplate & ring gear', sku: 'flexplate', sys: 'Engine internals', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: fx.req || ['trans'], dir: [0, 0, -1], anim: 'crank',
+    bolts: Array.from({ length: fx.bolts || 6 }, (_, i) => { const a = i / (fx.bolts || 6) * PI * 2 + 0.2; return [Math.cos(a) * 0.03, Math.sin(a) * 0.03, EI.zR - 0.014, 0, 0, -1, 0.85]; }),
+    build(g) {
+      const z = EI.zR - 0.01, R = fx.r || 0.14;
+      if (fx.flywheel) { cylZ(g, R, 0.022, 'iron', [0, 0, z - 0.011], 48); cylZ(g, R * 0.86, 0.003, 'journal', [0, 0, z - 0.0225], 48); cylZ(g, 0.045, 0.026, 'steel', [0, 0, z - 0.013], 24); }
+      else { const hl = []; for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; hl.push(circlePath(Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0.014)); } extrudeZ(g, Array.from({ length: 48 }, (_, i) => [Math.cos(i / 48 * PI * 2) * R * 0.96, Math.sin(i / 48 * PI * 2) * R * 0.96]), 0.003, 'steel', 0.001, [0, 0, z - 0.004], hl); cylZ(g, 0.05, 0.008, 'steel', [0, 0, z - 0.004], 24); [0, 1, 2].forEach(i => { const a = i / 3 * PI * 2 + 0.5; cylZ(g, 0.008, 0.006, 'zinc', [Math.cos(a) * 0.115, Math.sin(a) * 0.115, z - 0.006], 8); }); }
+      torus(g, R, 0.006, 'steel', [0, 0, z - (fx.flywheel ? 0.016 : 0.003)], null, 64, 6);
+      const n = 96; for (let i = 0; i < n; i++) { const a = i / n * PI * 2; box(g, 0.004, 0.009, 0.01, 'steel', [Math.cos(a) * (R + 0.006), Math.sin(a) * (R + 0.006), z - (fx.flywheel ? 0.016 : 0.003)], [0, 0, a]); }
+      mergeMeshes(g);
+    } });
+}
+function tensionerSpot(b) { // slack run = last wrap segment (cam -> crank); shoe rides on its outside
+  const sg = b.chain.wp.seg[b.chain.wp.seg.length - 1], A = sg.p1, Bq = sg.p2, dx = Bq[0] - A[0], dy = Bq[1] - A[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+  const cx = (A[0] + Bq[0]) / 2, cy = (A[1] + Bq[1]) / 2; let nx = -uy, ny = ux; if ((cx - b.chain.cen[0]) * nx + (cy - b.chain.cen[1]) * ny < 0) { nx = -nx; ny = -ny; }
+  const mx = cx + nx * 0.0072, my = cy + ny * 0.0072;
+  return { mx, my, ux, uy, nx, ny, len: L, rot: Math.atan2(dy, dx), px: A[0] + dx * 0.16 + nx * 0.0072, py: A[1] + dy * 0.16 + ny * 0.0072, bx: mx + nx * 0.03, by: my + ny * 0.03 };
+}
+// valve positions per bank (bank-local): {tip, seat, piv (lash adjuster top), rol (roller), side}
+function valveLayout(b) {
+  const out = [], X = o => b.s * o, y0 = EI.y0;
+  b.cyls.forEach(c => {
+    const z = ENG.cz[c];
+    if (EI.dohc) [[-1, 'in'], [1, 'ex']].forEach(([sd, kind]) => [z + 0.017, z - 0.017].forEach(vz => {
+      const tip = [X(sd * 0.056), y0 + 0.025, vz], seat = [X(sd * 0.036), EI.hb + 0.004, vz], piv = [X(sd * 0.094), y0 + 0.024, vz];
+      out.push({ tip, seat, piv, rol: [X(sd * EI.camX), EI.camA - 0.0158 - 0.0062, vz], kind, sd });
+    }));
+    else [[-1, 'in', z + 0.016], [1, 'ex', z - 0.016]].forEach(([sd, kind, vz]) => {
+      const tip = [X(sd * 0.034), y0 + 0.019, vz], seat = [X(sd * 0.022), EI.hb + 0.004, vz], piv = [X(-sd * 0.014), y0 + 0.017, vz];
+      out.push({ tip, seat, piv, rol: [X(sd * 0.004), EI.camA - 0.0158 - 0.0062, vz], kind, sd });
+    });
+  });
+  return out;
+}
+function buildHead(bg, b, K) {
+  const HW = EI.headW / 2, hb = EI.hb, ht = EI.headTop, zf = EI.zF, zr = b.hz0, X = o => b.s * o, wT = 0.008, h = ht - EI.y0, zc = (zf + zr) / 2, L = zf - zr, y0 = EI.y0;
+  const hm = K.headM || 'castAlu', hin = M.headIn || (M.headIn = std({ color: 0x6b655a, metalness: 0.45, roughness: 0.55 }));
+  rbox(bg, 2 * HW, EI.slabT, L, 0.004, hm, [0, hb + EI.slabT / 2, zc]); rbox(bg, 2 * HW - 0.016, 0.002, L - 0.016, 0.001, hin, [0, EI.y0 + 0.0008, zc]);
+  [-1, 1].forEach(sx => rbox(bg, wT, h + 0.002, L, 0.003, hm, [sx * (HW - wT / 2), y0 + h / 2 - 0.001, zc]));
+  [zf - wT / 2, zr + wT / 2].forEach(z => rbox(bg, 2 * HW, h, wT, 0.003, hm, [0, y0 + h / 2, z]));
+  // cam journal saddles
+  const camXs = EI.dohc ? [-EI.camX, EI.camX] : [0];
+  b.jz.forEach(z => camXs.forEach(cx => { const top = EI.camA - 0.0135; rbox(bg, 0.05, top - y0 + 0.002, 0.016, 0.003, hin, [X(cx), (top + y0) / 2, z]); mk(new THREE.CylinderGeometry(0.0138, 0.0138, 0.016, 20, 1, true, -PI / 2, PI), M.castAluDS, [X(cx), EI.camA, z], [PI / 2, 0, 0], bg); }));
+  // valves, springs, retainers, lash adjusters
+  valveLayout(b).forEach(v => {
+    const tip = V(...v.tip), seat = V(...v.seat), d = tip.clone().sub(seat).normalize(), q = new THREE.Quaternion().setFromUnitVectors(UPV, d);
+    cylAlong(bg, 0.0028, 0.0028, v.seat, v.tip, 'steel', 8);
+    const sB = seat.clone().addScaledVector(d, (y0 - seat.y) / d.y), sT = tip.clone().addScaledVector(d, -0.008);
+    coilSpring(bg, EI.dohc ? 0.0092 : 0.0105, 0.0016, 0, sT.distanceTo(sB), 5, M.spring, [sB.x, sB.y, sB.z], q);
+    const rt = cyl(bg, 0.0082, 0.0058, 0.004, 'steel', [sT.x, sT.y, sT.z], null, 14); rt.quaternion.copy(q);
+    cyl(bg, 0.0065, 0.0065, v.piv[1] - y0, 'steel', [v.piv[0], (v.piv[1] + y0) / 2 - 0.003, v.piv[2]], null, 12);
+    cyl(bg, 0.009, 0.009, 0.002, 'iron', [sB.x, y0 + 0.001, sB.z], null, 14);
+  });
+  // spark plug tubes (DOHC: centre of the head) / plug bosses (SOHC: outer wall)
+  b.cyls.forEach(c => {
+    if (EI.dohc) { mk(new THREE.CylinderGeometry(0.0125, 0.0125, ht - 0.004 - (hb + 0.01), 18, 1, true), M.castAluDS, [0, (ht - 0.004 + hb + 0.01) / 2, ENG.cz[c]], null, bg); torus(bg, 0.0125, 0.002, 'castAlu', [0, ht - 0.004, ENG.cz[c]], [PI / 2, 0, 0], 18, 4); }
+    else { const pb = V(...plugBase(c)), d = V(...plugDir(c)); const inv = b.q.clone().invert(); const lp = pb.clone().applyQuaternion(inv), ld = d.clone().applyQuaternion(inv); const o = cyl(bg, 0.016, 0.018, 0.03, hm, [lp.x - ld.x * 0.012, lp.y - ld.y * 0.012, lp.z], null, 16); o.quaternion.setFromUnitVectors(UPV, ld); }
+    // exhaust port flanges (outer) and intake ports (inner)
+    const z = ENG.cz[c];
+    rbox(bg, 0.012, EI.dohc ? 0.044 : 0.036, 0.056, 0.004, hm, [X(HW + 0.004), EI.dohc ? 0.29 : 0.262, z]);
+    if (EI.dohc) rbox(bg, 0.012, 0.046, 0.05, 0.004, hm, [X(-HW - 0.005), 0.295, z]);
+  });
+  // oil drain-backs and front cam seal bosses
+  [zf - 0.03, zr + 0.03].forEach(z => [-1, 1].forEach(sx => cyl(bg, 0.006, 0.006, 0.0015, 'blackM', [sx * (HW - 0.02), y0 + 0.0008, z], null, 10)));
+  if (K.headExtra) K.headExtra(bg, b);
+}
+function rodBigEnd(f, side) { // side -1: cap (lower half), +1: rod half (upper)
+  const ro = 0.028, ri = EI.pinR + 0.0012, pts = [[-0.035, 0], [-0.035, side * 0.011]];
+  for (let i = 0; i <= 12; i++) { const a = (side < 0 ? PI + 0.32 : PI - 0.32) + side * (PI - 0.64) * i / 12 * -1; pts.push([Math.cos(a) * ro, Math.sin(a) * ro]); }
+  pts.push([0.035, side * 0.011], [0.035, 0], [ri, 0]); for (let i = 1; i < 12; i++) { const a = side * PI * i / 12; pts.push([Math.cos(a) * ri, Math.sin(a) * ri]); } pts.push([-ri, 0]);
+  const g = extrudeGeo(shapeFrom(pts), 0.0204, 0.0008, 12); g.translate(0, 0, -0.0102); mk(g, 'forged', null, null, f);
+  mk(new THREE.CylinderGeometry(ri - 0.0004, ri - 0.0004, 0.02, 20, 1, true, side > 0 ? PI / 2 : -PI / 2, PI), M.bearingSh, [0, 0, 0], [PI / 2, 0, 0], f);
+  if (side < 0) [-1, 1].forEach(s => cyl(f, 0.0055, 0.0055, 0.004, 'forged', [s * 0.026, -0.013, 0], null, 10));
+}
+function buildRod(rg) {
+  rodBigEnd(rg, 1);
+  const L = EI.rodL, beamL = L - 0.026 - 0.012;
+  rbox(rg, 0.016, beamL, 0.014, 0.003, 'forged', [0, 0.024 + beamL / 2, 0]);
+  [-1, 1].forEach(s => rbox(rg, 0.004, beamL * 0.9, 0.018, 0.0015, 'forged', [s * 0.007, 0.024 + beamL / 2, 0]));
+  cylZ(rg, 0.0135, 0.016, 'forged', [0, L, 0], 20); cylZ(rg, 0.0095, 0.0165, 'bearingSh', [0, L, 0], 16);
+}
+function buildPiston(pg) {
+  const R = EI.boreR - 0.0007, ch = EI.compH;
+  cyl(pg, R, R, 0.006, 'crown', [0, ch - 0.003, 0], null, 36);
+  cyl(pg, R, R, 0.014, 'pistonM', [0, ch - 0.013, 0], null, 36);
+  [ch - 0.0075, ch - 0.0115, ch - 0.0155].forEach(y => torus(pg, R - 0.0004, 0.0009, 'steel', [0, y, 0], [PI / 2, 0, 0], 36, 4));
+  mk(new THREE.CylinderGeometry(R - 0.0008, R - 0.0012, ch + 0.016 - 0.02, 32, 1, true), M.castAluDS, [0, (ch - 0.02 - 0.016) / 2, 0], null, pg);
+  cylZ(pg, 0.0092, 2 * R - 0.006, 'journal', [0, 0, 0], 16);
+  [-1, 1].forEach(s => cylZ(pg, 0.014, 0.006, 'pistonM', [0, 0, s * (R - 0.009)], 18));
+  [[-0.015, 0.014], [0.015, 0.014], [-0.015, -0.014], [0.015, -0.014]].forEach(([x, z]) => cyl(pg, 0.009, 0.009, 0.0008, 'crown', [x, ch + 0.0001, z], null, 16));
+}
+function buildCrank(g) {
+  const thr = EI.thr, pr = EI.pinR, mr = EI.mainR, ph = EI.pinHalf, mh = EI.mainHalf;
+  const webShape = (pa, cwR = 0.068, cwHalf = 0.95) => {
+    const px = thr * Math.cos(pa), py = thr * Math.sin(pa), pts = [];
+    for (let i = 0; i <= 10; i++) { const t = pa - PI / 2 + PI * i / 10; pts.push([px + Math.cos(t) * (pr + 0.006), py + Math.sin(t) * (pr + 0.006)]); }
+    for (let i = 0; i <= 14; i++) { const t = pa + PI - cwHalf + 2 * cwHalf * i / 14; pts.push([Math.cos(t) * cwR, Math.sin(t) * cwR]); }
+    return shapeFrom(pts);
+  };
+  const web = (pa, z0, z1) => { if (z1 - z0 < 0.003) return; const ge = extrudeGeo(webShape(pa), z1 - z0 - 0.0024, 0.0012, 12); ge.translate(0, 0, z0 + 0.0012); mk(ge, 'forged', null, null, g); };
+  EI.mains.forEach(z => cylZ(g, mr, mh * 2, 'journal', [0, 0, z], 28));
+  EI.throws.forEach(t => {
+    [t.f, t.r].forEach((C, i) => { const zc = C.z; cylZ(g, pr, ph * 2, 'journal', [thr * Math.cos(C.psi), thr * Math.sin(C.psi), zc], 24); });
+    const fE = t.f.z + ph, rE = t.r.z - ph, mF = t.T + (EI.throws[0].T - (EI.throws[1] || EI.throws[0]).T) / 2 - mh - 0.0025, mR = 2 * t.T - mF;
+    web(t.f.psi, fE, mF); web(t.r.psi, mR, rE);
+    if (Math.abs(Math.cos(t.f.psi - t.r.psi) - 1) > 1e-3) { const zz0 = t.r.z + ph, zz1 = t.f.z - ph; if (zz1 - zz0 > 0.002) { const a = V(thr * Math.cos(t.f.psi), thr * Math.sin(t.f.psi)), c = V(thr * Math.cos(t.r.psi), thr * Math.sin(t.r.psi)), pts = []; for (let i = 0; i <= 12; i++) { const q = a.clone(), th = Math.atan2(c.y - a.y, c.x - a.x) + PI / 2 + PI * i / 12; pts.push([q.x + Math.cos(th) * (pr + 0.004), q.y + Math.sin(th) * (pr + 0.004)]); } for (let i = 0; i <= 12; i++) { const th = Math.atan2(a.y - c.y, a.x - c.x) + PI / 2 + PI * i / 12; pts.push([c.x + Math.cos(th) * (pr + 0.004), c.y + Math.sin(th) * (pr + 0.004)]); } const ge = extrudeGeo(shapeFrom(pts), zz1 - zz0 - 0.002, 0.001, 10); ge.translate(0, 0, zz0 + 0.001); mk(ge, 'forged', null, null, g); } }
+    else cylZ(g, pr, t.f.z - t.r.z, 'journal', [thr * Math.cos(t.f.psi), thr * Math.sin(t.f.psi), (t.f.z + t.r.z) / 2], 24);
+  });
+  const zFm = EI.mains[0] + mh, snoutEnd = ENG.beltZ - 0.03;
+  cylZ(g, 0.021, snoutEnd - zFm, 'journal', [0, 0, (snoutEnd + zFm) / 2], 20); box(g, 0.004, 0.004, 0.03, 'steel', [0, 0.021, snoutEnd - 0.03]);
+  const zRm = EI.mains[EI.mains.length - 1] - mh;
+  cylZ(g, 0.04, zRm - EI.zR, 'journal', [0, 0, (zRm + EI.zR) / 2], 28); cylZ(g, 0.047, 0.008, 'forged', [0, 0, EI.zR - 0.005], 30);
+}
+function panV6(g) {
+  const y = EI.panY, x = EI.skirtX + 0.006;
+  rbox(g, 2 * x + 0.004, 0.008, EI.zF - EI.zR, 0.003, 'blackM', [0, y - 0.004, (EI.zF + EI.zR) / 2]);
+  rbox(g, 2 * x - 0.01, 0.08, EI.zF - EI.zR - 0.02, 0.018, 'blackM', [0, y - 0.045, (EI.zF + EI.zR) / 2]);
+  rbox(g, 0.27, 0.07, 0.24, 0.02, 'blackM', [0, y - 0.095, -0.13]);
+  for (let i = -3; i <= 3; i++) box(g, 0.004, 0.012, EI.zF - EI.zR - 0.06, 'blackM', [i * 0.05, y - 0.085, (EI.zF + EI.zR) / 2]);
+}
+
+// ---------- animation: crank angle drives crank, flexplate, pistons, rods, caps and cams ----------
+function animEngine(dt, rps) {
+  updateJack(); if (!OBJ.crank) return;
+  const visW = Math.min(rps, 26);
+  if (visW > 0) { EI.ang += visW * dt; EI.park = true; }
+  else if (EI.park) { const tgt = Math.ceil(EI.ang / (4 * PI) - 1e-6) * 4 * PI, step = Math.max(2.5, (tgt - EI.ang) * 3) * dt; EI.ang = Math.min(tgt, EI.ang + step); if (EI.ang >= tgt - 1e-6) { EI.ang = 0; EI.park = false; } }
+  else return;
+  const th = EI.ang, rq = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -th), cq = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -th / 2);
+  const tmp = new THREE.Matrix4();
+  for (const id in OBJ) {
+    const d = PD[id], r = OBJ[id]; if (!d || !d.anim && !d.cam) continue; if (r.busy || !r.g.visible) continue;
+    if (d.anim === 'crank') { r.g.quaternion.copy(r.home.q).multiply(rq); }
+    else if (d.cam) { if (inst('chain_' + d.cam.bank)) r.g.quaternion.copy(r.home.q).multiply(cq); }
+    else if (d.anim === 'conv') { if (inst('trans')) r.g.quaternion.copy(r.home.q).multiply(rq); }
+    else if (d.anim === 'piston') { const pp = pistonPose(d.cyl, th), u = r.g.userData; u.pg.position.copy(pp.W); rodMatrix(d.cyl, th).decompose(u.rg.position, u.rg.quaternion, u.rg.scale); }
+    else if (d.anim === 'rod') { d.m0i = d.m0i || rodMatrix(d.cyl, 0).invert(); tmp.multiplyMatrices(rodMatrix(d.cyl, th), d.m0i); tmp.decompose(r.g.position, r.g.quaternion, r.g.scale); }
+  }
+  EI.banks.forEach(b => { const o = OBJ['chain_' + b.key]; if (o && o.g.userData.chainTex) o.g.userData.chainTex.offset.x = -th * 0.027 / 0.045; });
+}
+
+// ---------- transmissions: Mustang 5-speed automatic, GT3 sequential transaxle + race clutch, ZR1 8-speed DCT ----------
+function annulus(par, r0, r1, t, m, p, seg = 40) { return lathe(par, [[r0, -t / 2], [r1, -t / 2], [r1, t / 2], [r0, t / 2], [r0, -t / 2]], m, p, [PI / 2, 0, 0], seg); }
+function gearZ(par, r, w, m, p, teeth, bore = 0.012) {
+  const g = new THREE.Group(); g.position.set(...p); par.add(g);
+  annulus(g, bore, r - 0.003, w, m, [0, 0, 0], 32);
+  const n = teeth || Math.max(14, Math.round(r * 560)); for (let i = 0; i < n; i++) { const a = i / n * PI * 2; box(g, 0.0046, 0.0062, w, m, [Math.cos(a) * (r - 0.0012), Math.sin(a) * (r - 0.0012), 0], [0, 0, a + PI / 2]); }
+  return g;
+}
+function clutchPack(par, r0, r1, z0, n, dz, mF = 'pad', mS = 'steel') { for (let i = 0; i < n; i++) annulus(par, r0, r1, 0.0024, i % 2 ? mS : mF, [0, 0, z0 - i * dz], 36); }
+function planetSet(par, R, z, w, m = 'journal') {
+  const g = new THREE.Group(); g.position.set(0, 0, z); par.add(g);
+  mk(new THREE.CylinderGeometry(R + 0.006, R + 0.006, w, 40, 1, true), M.castAluDS, [0, 0, 0], [PI / 2, 0, 0], g);
+  const nt = Math.round(R * 600); for (let i = 0; i < nt; i++) { const a = i / nt * PI * 2; box(g, 0.004, 0.005, w * 0.9, 'steel', [Math.cos(a) * (R + 0.001), Math.sin(a) * (R + 0.001), 0], [0, 0, a + PI / 2]); }
+  const rs = R * 0.36, rp = (R - rs) / 2 - 0.002, rc = rs + rp + 0.001;
+  gearZ(g, rs, w * 0.9, m, [0, 0, 0], 16, 0.006);
+  for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2 + 0.4; gearZ(g, rp, w * 0.85, m, [Math.cos(a) * rc, Math.sin(a) * rc, 0], 14, 0.004); cylZ(g, 0.004, w + 0.012, 'steel', [Math.cos(a) * rc, Math.sin(a) * rc, 0], 8); }
+  annulus(g, 0.01, R - 0.004, 0.004, 'steel', [0, 0, -w / 2 - 0.004], 36);
+  return g;
+}
+function jackStand(par, top) { // transmission jack: cradle + telescoping post (post length updated each frame)
+  const g = new THREE.Group(); g.position.set(...top); par.add(g);
+  rbox(g, 0.26, 0.02, 0.36, 0.006, 'shopRed', [0, 0, 0]); [-1, 1].forEach(s => rbox(g, 0.02, 0.05, 0.36, 0.004, 'shopRed', [s * 0.12, 0.02, 0]));
+  const post = cyl(g, 0.03, 0.03, 1, 'shopRed', [0, -0.5, 0], null, 14); g.userData.post = post; g.visible = false; g.userData.jack = true;
+  const base = new THREE.Group(); g.add(base); g.userData.base = base;
+  rbox(base, 0.5, 0.05, 0.5, 0.01, 'liftGray', [0, 0, 0]); [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]].forEach(([x, z]) => cyl(base, 0.03, 0.03, 0.04, 'rubber', [x, -0.03, z], null, 10));
+  return g;
+}
+function updateJack() {
+  const r = OBJ.trans; if (!r || !r.g.userData.jack) return; const j = r.g.userData.jack; j.visible = !inst('trans') || r.busy;
+  if (!j.visible) return; j.updateMatrixWorld(true); const wy = new THREE.Vector3().setFromMatrixPosition(j.matrixWorld).y, L = Math.max(0.05, wy - 0.06);
+  j.userData.post.scale.y = L; j.userData.post.position.y = -L / 2; j.userData.base.position.y = -L - 0.02;
+}
+
+// ===== Mustang: 5-speed automatic (engine space; lowers on a transmission jack) =====
+function defineTransAuto() {
+  const zB = EI.zR - 0.004;
+  part('driveshaft', { n: 'Driveshaft', sku: 'driveshaft', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
+    bolts: [0, 1, 2, 3].map(i => { const a = i * PI / 2 + PI / 4; return [Math.cos(a) * 0.045, 0.36 + Math.sin(a) * 0.045, -1.205, 0, 0, 1, 0.75]; }),
+    build(g) { cylAlong(g, 0.038, 0.038, [0, 0.418, -0.04], [0, 0.362, -1.17], 'steel', 18); [[0, 0.419, -0.02], [0, 0.36, -1.19]].forEach(p => { cylZ(g, 0.03, 0.04, 'steel', p, 16); cylZ(g, 0.052, 0.012, 'steel', [p[0], p[1], p[2] + (p[2] < -1 ? -0.012 : 0.0)], 20); }); cylZ(g, 0.024, 0.05, 'zinc', [0, 0.42, 0.015], 16); mergeMeshes(g); } });
+  part('trans', { n: 'Automatic transmission (5-speed)', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, req: ['driveshaft', 'starter', 'cat_1', 'cat_2'], swing: { p: [0, -0.4, -0.18], r: [0, 0, 0] }, openLabel: ['Bolted to engine', 'Lowered on jack'], dir: [0, -1, 0],
+    bolts: Array.from({ length: 8 }, (_, i) => { const a = i / 8 * PI * 2 + 0.2; return [Math.cos(a) * 0.2, Math.sin(a) * 0.2, zB - 0.016, 0, 0, -1, 0.95]; }),
+    build(g) {
+      const sh = [[0.214, zB], [0.214, zB - 0.012], [0.205, zB - 0.02], [0.19, zB - 0.09], [0.16, zB - 0.16], [0.135, -0.46], [0.128, -0.52], [0.125, -0.7], [0.118, -0.9], [0.1, -0.94], [0.078, -0.97], [0.072, -1.15], [0.066, -1.2]];
+      const shell = mk(new THREE.LatheGeometry(sh.map(([r, z]) => new THREE.Vector2(r, -z)), 48), M.castAluDS, [0, 0, 0], [-PI / 2, 0, 0], g);
+      annulus(g, 0.19, 0.216, 0.012, 'castAlu', [0, 0, zB - 0.006], 48);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2 + 0.2; cylZ(g, 0.013, 0.02, 'castAlu', [Math.cos(a) * 0.2, Math.sin(a) * 0.2, zB - 0.012], 12); }
+      [-0.5, -0.62, -0.76, -0.88].forEach(z => torus(g, 0.128, 0.004, 'castAlu', [0, 0, z], null, 40, 4));
+      for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + PI / 6; box(g, 0.006, 0.012, 0.34, 'castAlu', [Math.cos(a) * 0.126, Math.sin(a) * 0.126, -0.7], [0, 0, a]); }
+      annulus(g, 0.03, 0.135, 0.008, 'castAlu', [0, 0, -0.952], 36); // internal bulkhead behind the gearsets
+      [-1, 1].forEach(s => rbox(g, 0.016, 0.012, 0.38, 0.003, 'castAlu', [s * 0.1, -0.116, -0.715]));
+      rbox(g, 0.2, 0.006, 0.36, 0.003, M.jacket, [0, -0.112, -0.715]);
+      cylAlong(g, 0.008, 0.008, [0.12, 0.02, -0.6], [0.15, 0.03, -0.6], 'steel', 10); cylAlong(g, 0.008, 0.008, [0.118, -0.02, -0.64], [0.15, -0.02, -0.64], 'steel', 10);
+      rbox(g, 0.02, 0.03, 0.04, 0.005, 'blackP', [-0.13, -0.02, -0.66]); const lv = rbox(g, 0.008, 0.06, 0.012, 0.003, 'steel', [-0.135, -0.05, -0.74]); lv.rotation.x = 0.4;
+      cylZ(g, 0.04, 0.03, 'rubber', [0, 0, -1.215], 20); cylZ(g, 0.018, 0.03, 'steel', [0, 0, -1.235], 12);
+      rbox(g, 0.12, 0.03, 0.06, 0.008, 'rubber', [0, -0.085, -1.08]);
+      mergeMeshes(g);
+      const j = jackStand(g, [0, -0.215, -0.68]); g.userData.jack = j;
+    } });
+  part('torque_converter', { n: 'Torque converter', sku: 'converter', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'hand', req: ['trans'], dir: [0, 0, 1], anim: 'conv', heavy: true,
+    build(g) {
+      const prof = [[0.02, 0.0], [0.05, 0.004], [0.1, 0.006], [0.122, 0.015], [0.129, 0.04], [0.127, 0.07], [0.112, 0.09], [0.07, 0.097], [0.035, 0.1], [0.03, 0.12], [0.026, 0.12]];
+      lathe(g, prof, 'steel', [0, 0, -0.318], [-PI / 2, 0, 0], 48);
+      for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + 0.5; cylZ(g, 0.008, 0.012, 'zinc', [Math.cos(a) * 0.115, Math.sin(a) * 0.115, -0.31], 8); }
+      cylZ(g, 0.012, 0.012, 'steel', [0, 0, -0.31], 12); torus(g, 0.1, 0.004, 'steel', [0, 0, -0.392], null, 40, 4);
+      mergeMeshes(g);
+    } });
+  part('trans_pump', { n: 'Front pump & stator support', sku: 'trans_pump', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['torque_converter'], dir: [0, 0, 1],
+    bolts: Array.from({ length: 6 }, (_, i) => { const a = i / 6 * PI * 2; return [Math.cos(a) * 0.095, Math.sin(a) * 0.095, -0.448, 0, 0, 1, 0.7]; }),
+    build(g) { annulus(g, 0.02, 0.128, 0.022, 'castAlu', [0, 0, -0.462], 40); cylZ(g, 0.052, 0.008, 'steel', [0, 0, -0.448], 30); annulus(g, 0.03, 0.05, 0.004, 'iron', [0, 0, -0.444], 24); cylZ(g, 0.017, 0.05, 'journal', [0, 0, -0.43], 16); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; cylZ(g, 0.01, 0.008, 'castAlu', [Math.cos(a) * 0.095, Math.sin(a) * 0.095, -0.452], 10); } mergeMeshes(g); } });
+  part('trans_clutches', { n: 'Clutch drums & friction packs', sku: 'trans_clutches', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'hand', req: ['trans_pump'], dir: [0, 0, 1],
+    build(g) {
+      mk(new THREE.CylinderGeometry(0.108, 0.108, 0.13, 40, 1, true), M.castAluDS, [0, 0, -0.545], [PI / 2, 0, 0], g); annulus(g, 0.02, 0.108, 0.006, 'steel', [0, 0, -0.608], 36);
+      clutchPack(g, 0.055, 0.104, -0.49, 9, 0.004); clutchPack(g, 0.04, 0.085, -0.55, 7, 0.004);
+      for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2; box(g, 0.004, 0.006, 0.12, 'steel', [Math.cos(a) * 0.109, Math.sin(a) * 0.109, -0.545], [0, 0, a]); }
+      cylZ(g, 0.016, 0.2, 'journal', [0, 0, -0.52], 14); mergeMeshes(g);
+    } });
+  part('trans_gearset', { n: 'Planetary gearsets & output shaft', sku: 'trans_gearset', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'hand', req: ['trans_clutches'], dir: [0, 0, 1], heavy: true,
+    build(g) { planetSet(g, 0.085, -0.645, 0.03); planetSet(g, 0.09, -0.72, 0.032); clutchPack(g, 0.06, 0.1, -0.775, 8, 0.004); planetSet(g, 0.08, -0.85, 0.028); cylZ(g, 0.015, 0.62, 'journal', [0, 0, -0.9], 14); gearZ(g, 0.04, 0.012, 'steel', [0, 0, -1.0], 24, 0.012); mergeMeshes(g); } });
+  part('trans_pan', { n: 'Transmission oil pan', sku: 'trans_pan', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
+    bolts: [-0.56, -0.715, -0.87].flatMap(z => [-1, 1].map(s => [s * 0.104, -0.128, z, 0, -1, 0, 0.7])).concat([[0, -0.128, -0.54, 0, -1, 0, 0.7], [0, -0.128, -0.89, 0, -1, 0, 0.7]]),
+    build(g) { rbox(g, 0.23, 0.007, 0.38, 0.003, 'blackM', [0, -0.1215, -0.715]); rbox(g, 0.21, 0.058, 0.36, 0.012, 'blackM', [0, -0.152, -0.715]); for (let i = -3; i <= 3; i++) box(g, 0.004, 0.012, 0.32, 'blackM', [i * 0.025, -0.183, -0.715]); cyl(g, 0.009, 0.009, 0.006, 'steel', [0.05, -0.183, -0.62], null, 6); mergeMeshes(g); } });
+  part('trans_filter', { n: 'Transmission filter', sku: 'trans_filter', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'hand', req: ['trans_pan'], dir: [0, -1, 0],
+    build(g) { rbox(g, 0.16, 0.014, 0.26, 0.004, 'darkP', [0, -0.16, -0.72]); rbox(g, 0.15, 0.004, 0.25, 0.002, std({ map: TX.filter, roughness: 0.9 }), [0, -0.167, -0.72]); cylAlong(g, 0.011, 0.011, [0.02, -0.155, -0.66], [0.02, -0.142, -0.66], 'darkP', 12); mergeMeshes(g); } });
+  part('valve_body', { n: 'Valve body & shift solenoids', sku: 'valve_body', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['trans_filter'], dir: [0, -1, 0], meter: 'solenoid',
+    bolts: [-0.6, -0.68, -0.76, -0.84].flatMap(z => [-1, 1].map(s => [s * 0.07, -0.142, z, 0, -1, 0, 0.6])),
+    build(g) {
+      rbox(g, 0.18, 0.022, 0.3, 0.003, 'castAlu', [0, -0.127, -0.72]); rbox(g, 0.17, 0.004, 0.29, 0.001, 'steel', [0, -0.1395, -0.72]);
+      for (let i = 0; i < 9; i++) rbox(g, 0.02 + (i % 3) * 0.01, 0.008, 0.012, 0.002, 'castAlu', [-0.06 + (i % 4) * 0.035, -0.142, -0.61 - i * 0.025]);
+      rbox(g, 0.05, 0.016, 0.14, 0.004, 'blackP', [0.065, -0.143, -0.7]); [0, 1, 2, 3, 4].forEach(i => cyl(g, 0.007, 0.007, 0.012, 'blackP', [0.065, -0.152, -0.65 - i * 0.025], null, 10));
+      rbox(g, 0.03, 0.02, 0.03, 0.004, 'blackP', [0.065, -0.14, -0.78]); mergeMeshes(g);
+    } });
+}
+
+// ===== shared transaxle case (car space): open-backed casting so the gear train shows with the rear cover off =====
+function transaxleCase(B, c, name, tag) {
+  const G0 = new THREE.Group(); B.add(G0); const [x0, x1, y0, y1, z0, z1] = c.box, t = 0.012, m = c.m || 'castAlu';
+  rbox(G0, x1 - x0, t, z1 - z0, 0.004, m, [(x0 + x1) / 2, y1 - t / 2, (z0 + z1) / 2]);
+  if (!c.openBottom) rbox(G0, x1 - x0, t, z1 - z0, 0.004, m, [(x0 + x1) / 2, y0 + t / 2, (z0 + z1) / 2]);
+  else [-1, 1].forEach(s => rbox(G0, 0.03, t, z1 - z0, 0.004, m, [s * ((x1 - x0) / 2 - 0.015), y0 + t / 2, (z0 + z1) / 2]));
+  [x0 + t / 2, x1 - t / 2].forEach(x => rbox(G0, t, y1 - y0, z1 - z0, 0.004, m, [x, (y0 + y1) / 2, (z0 + z1) / 2]));
+  rbox(G0, x1 - x0, y1 - y0, t, 0.004, m, [(x0 + x1) / 2, (y0 + y1) / 2, z1 - t / 2]);
+  rbox(G0, x1 - x0 - 2 * t, y1 - y0 - 2 * t, 0.004, 0.002, M.jacket, [(x0 + x1) / 2, (y0 + y1) / 2, z1 - t - 0.002]);
+  for (let i = 1; i < 5; i++) { const z = z1 + (z0 - z1) * i / 5; [x0, x1].forEach(x => rbox(G0, 0.008, y1 - y0 - 0.02, 0.012, 0.003, m, [x + Math.sign(x) * 0.004, (y0 + y1) / 2, z])); }
+  rbox(G0, x1 - x0 + 0.02, y1 - y0 + 0.02, 0.012, 0.004, m, [(x0 + x1) / 2, (y0 + y1) / 2, z0 + 0.006 + 0.0]);
+  c.extra && c.extra(G0);
+  mergeMeshes(G0); G0.traverse(o => { if (o.isMesh) { tag(o, name); CAR.xrFixed.push(o); } });
+}
+function rearCover(c, extra) { // part build for a bolted rear cover over the open back of a transaxle case
+  return g => { const [x0, x1, y0, y1, z0] = c.box; rbox(g, x1 - x0 + 0.02, y1 - y0 + 0.02, 0.016, 0.005, c.m || 'castAlu', [(x0 + x1) / 2, (y0 + y1) / 2, z0 - 0.002]); for (let i = -2; i <= 2; i++) rbox(g, 0.008, y1 - y0 - 0.04, 0.012, 0.003, c.m || 'castAlu', [(x0 + x1) / 2 + i * (x1 - x0) / 6, (y0 + y1) / 2, z0 - 0.014]); extra && extra(g); mergeMeshes(g); };
+}
+const coverBolts = (c, n) => { const [x0, x1, y0, y1, z0] = c.box, out = []; for (let i = 0; i < n; i++) { const top = i < n / 2, k = top ? i : i - n / 2, m = n / 2, x = x0 + 0.03 + (x1 - x0 - 0.06) * (m > 1 ? k / (m - 1) : 0.5); out.push([x, top ? y1 - 0.008 : y0 + 0.008, z0 - 0.012, 0, 0, -1, 0.8]); } return out; };
+function gearTrain(g, cfg) { // input shaft (upper) + output shaft (lower) with gear pairs; hubs/dog rings between
+  const { yi, yo, x, zs, pairs, w } = cfg;
+  cylZ(g, 0.016, zs[0] - zs[zs.length - 1] + 0.12, 'journal', [x, yi, (zs[0] + zs[zs.length - 1]) / 2 - 0.01], 16);
+  cylZ(g, 0.019, zs[0] - zs[zs.length - 1] + 0.1, 'journal', [x, yo, (zs[0] + zs[zs.length - 1]) / 2], 16);
+  pairs.forEach(([ri, ro], i) => { gearZ(g, ri, w, 'steel', [x, yi, zs[i]], null, 0.016); gearZ(g, ro, w, 'journal', [x, yo, zs[i]], null, 0.019); });
+  for (let i = 0; i < pairs.length - 1; i += 2) { const z = (zs[i] + zs[i + 1]) / 2; cylZ(g, 0.034, 0.012, 'steel', [x, yo, z], 24); torus(g, 0.034, 0.004, 'iron', [x, yo, z], null, 24, 6); }
+}
+
+// ===== GT3: race clutch + flywheel at the engine, carbon propshaft, 6-speed sequential transaxle at the rear =====
+const GT3TX = { box: [-0.2, 0.2, 0.235, 0.525, -1.745, -1.21], openBottom: true };
+function defineTransGT3() {
+  const zB = EI.zR - 0.004;
+  part('driveshaft', { n: 'Carbon propshaft', sku: 'driveshaft', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
+    bolts: [0, 1, 2, 3].map(i => { const a = i * PI / 2 + PI / 4; return [Math.cos(a) * 0.04, 0.36 + Math.sin(a) * 0.04, -1.135, 0, 0, 1, 0.7]; }),
+    build(g) { cylAlong(g, 0.03, 0.03, [0, 0.37, 0.46], [0, 0.36, -1.12], carbonMat(), 14); cylZ(g, 0.05, 0.012, 'steel', [0, 0.36, -1.13], 20); cylZ(g, 0.045, 0.012, 'steel', [0, 0.37, 0.47], 20); mergeMeshes(g); } });
+  part('bellhousing', { n: 'Clutch bellhousing', sku: 'bellhousing', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, req: ['starter', 'driveshaft'], dir: [0, 0, -1],
+    bolts: Array.from({ length: 8 }, (_, i) => { const a = i / 8 * PI * 2 + 0.2; return [Math.cos(a) * 0.185, Math.sin(a) * 0.185, zB - 0.016, 0, 0, -1, 0.9]; }),
+    build(g) {
+      const sh = [[0.2, zB], [0.2, zB - 0.012], [0.19, zB - 0.06], [0.17, zB - 0.17], [0.15, zB - 0.2], [0.05, zB - 0.205]];
+      mk(new THREE.LatheGeometry(sh.map(([r, z]) => new THREE.Vector2(r, -z)), 48), M.castAluDS, [0, 0, 0], [-PI / 2, 0, 0], g);
+      annulus(g, 0.17, 0.205, 0.012, 'castAlu', [0, 0, zB - 0.006], 48); cylZ(g, 0.05, 0.04, 'castAlu', [0, 0, zB - 0.22], 20);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2 + 0.2; cylZ(g, 0.012, 0.018, 'castAlu', [Math.cos(a) * 0.185, Math.sin(a) * 0.185, zB - 0.012], 12); }
+      for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; box(g, 0.006, 0.01, 0.17, 'castAlu', [Math.cos(a) * 0.182, Math.sin(a) * 0.182, zB - 0.1], [0, 0, a]); }
+      rbox(g, 0.05, 0.04, 0.06, 0.008, 'blackP', [0.09, -0.15, zB - 0.12]); mergeMeshes(g);
+    } });
+  part('clutch', { n: 'Multi-plate race clutch', sku: 'clutch', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['bellhousing'], dir: [0, 0, -1], anim: 'crank',
+    bolts: Array.from({ length: 6 }, (_, i) => { const a = i / 6 * PI * 2; return [Math.cos(a) * 0.098, Math.sin(a) * 0.098, zB - 0.076, 0, 0, -1, 0.6]; }),
+    build(g) { const z0 = zB - 0.03; clutchPack(g, 0.035, 0.088, z0 - 0.004, 9, 0.0042, carbonMat(), 'steel'); mk(new THREE.CylinderGeometry(0.104, 0.104, 0.045, 36, 1, true), M.castAluDS, [0, 0, z0 - 0.02], [PI / 2, 0, 0], g); annulus(g, 0.03, 0.105, 0.008, 'steel', [0, 0, z0 - 0.046], 36); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; cylZ(g, 0.011, 0.01, 'steel', [Math.cos(a) * 0.098, Math.sin(a) * 0.098, z0 - 0.052], 10); } cylZ(g, 0.025, 0.02, 'journal', [0, 0, z0 - 0.06], 16); mergeMeshes(g); } });
+  part('gearbox_cover', { n: 'Gearbox rear cover', sku: 'gearbox_cover', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, 0, -1], bolts: coverBolts(GT3TX, 8), build: rearCover(GT3TX, g => cylZ(g, 0.03, 0.03, 'castAlu', [0, 0.33, -1.77], 16)) });
+  part('gearbox_sump', { n: 'Gearbox sump plate', sku: 'gearbox_sump', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
+    bolts: [-1.27, -1.48, -1.69].flatMap(z => [-1, 1].map(s => [s * 0.17, 0.222, z, 0, -1, 0, 0.75])),
+    build(g) { rbox(g, 0.39, 0.01, 0.52, 0.004, 'castAlu', [0, 0.232, -1.478]); rbox(g, 0.34, 0.03, 0.46, 0.01, 'castAlu', [0, 0.215, -1.478]); for (let i = -3; i <= 3; i++) box(g, 0.006, 0.01, 0.42, 'castAlu', [i * 0.045, 0.199, -1.478]); cyl(g, 0.01, 0.01, 0.008, 'steel', [0.08, 0.198, -1.6], null, 6); mergeMeshes(g); } });
+  part('shift_actuator', { n: 'Paddle-shift actuator', sku: 'shift_actuator', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'ratchet', dir: [1, 0, 0], meter: 'solenoid',
+    bolts: [[0.215, 0.47, -1.42, 1, 0, 0, 0.7], [0.215, 0.47, -1.56, 1, 0, 0, 0.7], [0.215, 0.43, -1.49, 1, 0, 0, 0.7]],
+    build(g) { rbox(g, 0.012, 0.07, 0.17, 0.004, 'castAlu', [0.206, 0.45, -1.49]); cylZ(g, 0.024, 0.15, 'alu', [0.235, 0.47, -1.49], 18); cylZ(g, 0.008, 0.06, 'journal', [0.235, 0.47, -1.4], 10); rbox(g, 0.024, 0.024, 0.03, 0.004, 'blackP', [0.235, 0.5, -1.56]); tube(g, [[0.235, 0.51, -1.56], [0.25, 0.53, -1.4], [0.24, 0.5, -1.2]], 0.004, 'hose', 16, 6); mergeMeshes(g); } });
+  part('selector', { n: 'Selector barrel & shift forks', sku: 'selector', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'hand', req: ['gearbox_cover', 'shift_actuator', 'gearbox_sump'], dir: [0, 0, -1],
+    build(g) { cylZ(g, 0.024, 0.46, 'journal', [0.12, 0.47, -1.475], 24); for (let i = 0; i < 3; i++) torus(g, 0.0242, 0.003, 'iron', [0.12, 0.47, -1.32 - i * 0.12], null, 24, 4); [-1.34, -1.47, -1.6].forEach(z => { rbox(g, 0.13, 0.012, 0.01, 0.003, 'steel', [0.055, 0.42, z]); torus(g, 0.036, 0.004, 'steel', [0, 0.33, z], null, 24, 6, PI); }); cylZ(g, 0.007, 0.46, 'steel', [0.06, 0.445, -1.475], 10); mergeMeshes(g); } });
+  part('gear_cluster', { n: 'Gear cluster (6 speeds)', sku: 'gear_cluster', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'hand', req: ['selector'], dir: [0, 0, -1], heavy: true,
+    build(g) { gearTrain(g, { x: 0, yi: 0.43, yo: 0.33, w: 0.03, zs: [-1.28, -1.355, -1.43, -1.505, -1.58, -1.655], pairs: [[0.028, 0.07], [0.034, 0.064], [0.04, 0.058], [0.045, 0.053], [0.049, 0.049], [0.053, 0.045]] }); mergeMeshes(g); } });
+}
+
+// ===== ZR1: dual clutch module + flywheel at the engine, 8-speed DCT transaxle (pan, mechatronic, rear cover, gear shafts) =====
+const ZR1TX = { box: [-0.25, 0.25, 0.25, 0.65, -2.0, -1.43], openBottom: true };
+function defineTransZR1() {
+  const zB = EI.zR - 0.004;
+  part('clutch_cover', { n: 'Clutch housing access cover', sku: 'clutch_cover', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
+    bolts: [[-0.17, 0.236, -1.33], [0.17, 0.236, -1.33], [-0.17, 0.236, -1.42], [0.17, 0.236, -1.42], [0, 0.236, -1.315], [0, 0.236, -1.425]].map(p => [...p, 0, -1, 0, 0.75]),
+    build(g) { rbox(g, 0.42, 0.014, 0.13, 0.004, 'castAlu', [0, 0.242, -1.37]); for (let i = -3; i <= 3; i++) box(g, 0.006, 0.01, 0.12, 'castAlu', [i * 0.05, 0.232, -1.37]); mergeMeshes(g); } });
+  part('dual_clutch', { n: 'Dual-clutch module', sku: 'dual_clutch', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['clutch_cover'], dir: [0, -1, 0], anim: 'crank', heavy: true,
+    bolts: [0, 1, 2].map(i => { const a = i / 3 * PI * 2 + 0.3; return [Math.cos(a) * 0.05, Math.sin(a) * 0.05, zB - 0.122, 0, 0, -1, 0.65]; }),
+    build(g) { const z0 = zB - 0.03; mk(new THREE.CylinderGeometry(0.118, 0.118, 0.085, 40, 1, true), M.castAluDS, [0, 0, z0 - 0.045], [PI / 2, 0, 0], g); clutchPack(g, 0.075, 0.114, z0 - 0.01, 8, 0.0042); clutchPack(g, 0.045, 0.072, z0 - 0.05, 8, 0.0042); annulus(g, 0.03, 0.118, 0.008, 'steel', [0, 0, z0 - 0.09], 36); cylZ(g, 0.03, 0.05, 'journal', [0, 0, z0 - 0.105], 18); mergeMeshes(g); } });
+  part('dct_pan', { n: 'Transaxle oil pan', sku: 'dct_pan', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
+    bolts: [-1.5, -1.72, -1.93].flatMap(z => [-1, 1].map(s => [s * 0.2, 0.236, z, 0, -1, 0, 0.75])).concat([[0, 0.236, -1.46, 0, -1, 0, 0.75], [0, 0.236, -1.97, 0, -1, 0, 0.75]]),
+    build(g) { rbox(g, 0.46, 0.01, 0.54, 0.004, 'castAlu', [0, 0.247, -1.715]); rbox(g, 0.42, 0.05, 0.5, 0.012, 'castAlu', [0, 0.222, -1.715]); for (let i = -4; i <= 4; i++) box(g, 0.006, 0.01, 0.46, 'castAlu', [i * 0.045, 0.196, -1.715]); cyl(g, 0.01, 0.01, 0.008, 'steel', [0.1, 0.196, -1.8], null, 6); mergeMeshes(g); } });
+  part('mechatronic', { n: 'Mechatronic unit (TCM & valve body)', sku: 'mechatronic', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['dct_pan'], dir: [0, -1, 0], meter: 'solenoid',
+    bolts: [-1.55, -1.65, -1.75, -1.85].flatMap(z => [-1, 1].map(s => [s * 0.15, 0.262, z, 0, -1, 0, 0.6])),
+    build(g) { rbox(g, 0.36, 0.035, 0.4, 0.006, 'castAlu', [0, 0.29, -1.7]); rbox(g, 0.16, 0.02, 0.18, 0.004, 'blackP', [-0.08, 0.267, -1.64]); for (let i = 0; i < 6; i++) cyl(g, 0.009, 0.009, 0.018, 'blackP', [0.06 + (i % 3) * 0.035, 0.268, -1.58 - Math.floor(i / 3) * 0.18], null, 12); for (let i = 0; i < 10; i++) rbox(g, 0.02 + (i % 3) * 0.012, 0.006, 0.014, 0.002, 'castAlu', [-0.14 + (i % 5) * 0.07, 0.271, -1.76 - Math.floor(i / 5) * 0.06]); rbox(g, 0.04, 0.02, 0.03, 0.004, 'blackP', [0.17, 0.28, -1.52]); mergeMeshes(g); } });
+  part('gearbox_cover', { n: 'Transaxle rear cover', sku: 'gearbox_cover', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, 0, -1], bolts: coverBolts(ZR1TX, 10), build: rearCover(ZR1TX, g => { cylZ(g, 0.05, 0.03, 'castAlu', [0, 0.45, -2.03], 20); }) });
+  part('gear_cluster', { n: 'Gear shafts (odd & even, 8 speeds)', sku: 'gear_cluster', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'hand', req: ['gearbox_cover', 'mechatronic'], dir: [0, 0, -1], heavy: true,
+    build(g) {
+      gearTrain(g, { x: -0.06, yi: 0.5, yo: 0.39, w: 0.026, zs: [-1.5, -1.565, -1.63, -1.695], pairs: [[0.03, 0.078], [0.04, 0.068], [0.047, 0.061], [0.054, 0.054]] });
+      gearTrain(g, { x: 0.09, yi: 0.5, yo: 0.39, w: 0.026, zs: [-1.76, -1.825, -1.89, -1.955], pairs: [[0.034, 0.074], [0.043, 0.065], [0.05, 0.058], [0.057, 0.051]] });
+      cylZ(g, 0.02, 0.5, 'journal', [0, 0.45, -1.7], 16); gearZ(g, 0.085, 0.03, 'iron', [0, 0.33, -1.48], 48, 0.03);
+      mergeMeshes(g);
+    } });
+}
+
+// ---------- mechanical integrity of the engine & driveline (sim, compression test, road test, inspection) ----------
+const RUN_OPTIONAL = new Set(['oilpan', 'oil_pickup', 'oil_pump', 'timing_cover']); // it fires without these – briefly
+const cylNos = () => Object.keys(EI.cyl).map(Number);
+function starterEngages() { return !has('flexplate') || (inst('flexplate') && inst('crank')); }
+function mechJam() {
+  if (!has('crank') || !inst('crank')) return null;
+  if (!inst('maincaps')) return 'The crank drops in its bores and binds – the main bearing caps are off!';
+  for (const c of cylNos()) if (inst('piston_' + c) && !inst('rodcap_' + c)) return `CLUNK – connecting rod #${c} has no cap on it and jams against the block. Stop cranking!`;
+  return null;
+}
+function mechMissing() { // why the engine can't fire, or null
+  for (const d of PARTS) {
+    if (!(d.sys === 'Engine internals' || d.id === 'harness' || d.id === 'intake_lower') || RUN_OPTIONAL.has(d.id)) continue;
+    if (!inst(d.id)) return { id: d.id, t: `the ${nm(d.id)} is out` };
+    if (d.nf && !tight(d.id)) return { id: d.id, t: `the ${nm(d.id)} is not torqued down` };
+  }
+  return null;
+}
+function oilPressureOK() {
+  if (G.fl.oil < 25) return false;
+  if (['oil_pump', 'oil_pickup', 'oilpan'].some(id => has(id) && !inst(id))) return false;
+  return true;
+}
+function oilLeakRate() { let r = 0; if (has('timing_cover') && !inst('timing_cover')) r += 4; ['valvecover_l', 'valvecover_r'].forEach(id => { if (has(id) && !inst(id)) r += 2.5; }); if (has('oilpan') && !inst('oilpan')) r += 30; return r; }
+function gasketOf(c) { const b = bankOf(+c); return b ? itm('headgasket_' + b.key) : null; }
+function gasketMis(c) { const hg = gasketOf(c); if (!hg || !hg.fault || !(hg.cyls || []).includes(+c)) return 0; return hg.fault === 'blown' ? 0.55 : 0.32; }
+function coolantBurn() { let r = 0; EI.banks.forEach(b => { const hg = itm('headgasket_' + b.key); if (hg && hg.fault === 'blown') r += 0.3; else if (hg && hg.fault === 'used') r += 0.12; }); return r; }
+function compPsi(c) {
+  const base = VS.comp[0] + 12 + hash('cmp' + c + (G.job ? G.job.ro : '')) * (VS.comp[1] - VS.comp[0] - 22), b = bankOf(+c);
+  if (!b) return Math.round(base); const k = b.key;
+  if (!inst('piston_' + c) || !inst('head_' + k) || !inst('headgasket_' + k)) return 0;
+  if (!tight('head_' + k)) return Math.round(base * 0.3);
+  const vt = ['camcaps_' + k, 'rockers_' + k, 'chain_' + k, 'chaintens_' + k, ...PARTS.filter(d => d.cam && d.cam.bank === k).map(d => d.id)];
+  if (!vt.every(inst)) return Math.round(hash('vt' + c + k) * 45);
+  const hg = itm('headgasket_' + k); let f = 1;
+  if (hg && hg.fault === 'blown' && (hg.cyls || []).includes(+c)) f = 0.42;
+  if (hg && hg.fault === 'used') f = (hg.cyls || []).includes(+c) ? 0.62 : 0.9;
+  if (fault('chain_' + k, 'stretched')) f *= 0.94;
+  return Math.round(base * f);
+}
+function chainNoise() { return EI.banks.some(b => fault('chaintens_' + b.key, 'worn') || fault('chain_' + b.key, 'stretched')); }
+function knockCyl() { return cylNos().find(c => fault('rodcap_' + c, 'spun')); }
+function drivelineBlock() {
+  for (const d of PARTS) {
+    if (d.sys !== 'Transmission' && d.id !== 'flexplate') continue;
+    if (d.swing) { if (!inst(d.id)) return `the ${nm(d.id)} is still hanging on the jack`; if (!tight(d.id)) return `the ${nm(d.id)} is not bolted to the engine`; continue; }
+    if (d.par && PD[d.par] && !PD[d.par].swing && !inst(d.par)) continue;
+    if (!inst(d.id)) return `the ${nm(d.id)} is missing`;
+    if (d.nf && !tight(d.id)) return `the ${nm(d.id)} is not bolted up`;
+  }
+  return null;
+}
+const TRANS_FAULT = { valve_body: ['solenoid', 'P0750'], mechatronic: ['tcm', 'P0700'], dual_clutch: ['slip', 'P0811'], selector: ['worn', null], clutch: ['worn', null], trans_clutches: ['burnt', null] };
+function transFaultText() {
+  if (fault('valve_body', 'solenoid')) return ['Harsh 1-2 shift, then it hangs in 2nd gear and won\'t upshift. Check-engine light comes on.', '#ffb4aa'];
+  if (fault('trans_clutches', 'burnt')) return ['Engine flares between shifts and it slips going up the on-ramp. Burnt smell.', '#ffb4aa'];
+  if (fault('mechatronic', 'tcm')) return ['Shifts are slow and harsh, then the dash flashes TRANSMISSION SERVICE and it drops into a limp-home gear.', '#ffb4aa'];
+  if (fault('dual_clutch', 'slip')) return ['Floor it: the revs flare 800 rpm on every upshift – a clutch is slipping. Transmission light comes on.', '#ffb4aa'];
+  if (fault('selector', 'worn')) return ['Pull the paddle for 4th: it grinds, then pops back to neutral under power.', '#ffb4aa'];
+  if (fault('clutch', 'worn')) return ['Full throttle in 3rd: the revs climb but the car doesn\'t pull – the clutch is slipping.', '#ffb4aa'];
+  return null;
+}
+
+// ---------- inspection / measurement text for internal & driveline parts ----------
+function internalInspect(kind, it, onCar) {
+  const f = it.fault, c = it.cond;
+  switch (kind) {
+    case 'head_1': case 'head_2': return f === 'warped' ? bad_('A straightedge rocks across the deck – it is warped 0.006 in. It needs machining or replacing.') : good_('Deck surface is flat under a straightedge. Valve seats look good, no cracks between the chambers.');
+    case 'headgasket': if (onCar) return info_('You can only see the gasket edge between the head and the block. Do a compression test.'); return f === 'blown' ? bad_('The fire ring between two cylinders is burned through and there is coolant residue in the chamber – this gasket is BLOWN.') : f === 'used' ? bad_('Crushed and embossed from being torqued – a multi-layer steel head gasket can never be reused. Use a new one.') : good_('New multi-layer steel gasket. Install it dry, with the tab up front.');
+    case 'camcaps': return good_('Caps are numbered and match their journals. Bearing surfaces are smooth.');
+    case 'cam': case 'cam_in': case 'cam_ex': return c < 25 ? bad_('Lobe tips are scuffed flat – the cam is worn.') : good_('Lobes and journals are smooth and polished – no scuffing or pitting.');
+    case 'rockers': case 'followers': return c < 25 ? bad_('Several rollers are flat-spotted.') : good_('Rollers spin freely with no flat spots.');
+    case 'timing_chain': return f === 'stretched' ? bad_('Lay it out next to a new one – it is over a full link longer. Stretched chain retards the cam timing (P0016/P0018).') : good_('Chain lies straight, no stiff links. Sprocket teeth are not hooked.');
+    case 'chain_tensioner': return f === 'worn' ? bad_('Push the plunger: it collapses with no resistance and the shoe has a deep groove worn in it. That causes the start-up rattle.') : good_('The plunger holds firm, the shoe has only light wear.');
+    case 'timing_cover': return good_('No cracks. Clean the old sealant off the flanges before refitting.');
+    case 'oilpan': return info_('Some sludge in the bottom. Clean the rails and use new sealant on refit.');
+    case 'oil_pickup': return good_('Pickup screen is clear – no sludge or bearing debris.');
+    case 'oil_pump': return good_('Gerotor gears turn smoothly; clearances in spec.');
+    case 'maincaps': return knockCyl() ? info_('Main bearings show some scoring from the debris going around.') : good_('Main bearing shells are evenly worn, no copper showing.');
+    case 'rodcap': return f === 'spun' ? bad_('The bearing shell is spun and torn – copper and bare steel showing, the journal is scored. This is the knock!') : good_('Rod bearing shell is smooth, no copper showing.');
+    case 'piston': return c < 20 ? bad_('Heavy scuffing on the skirt and a broken ring land.') : good_('Crown has light carbon, ring gaps in spec, skirt unscuffed.');
+    case 'crankshaft': return knockCyl() ? bad_('One rod journal is scored. It needs a regrind – but polishing will get it through for now.') : good_('Journals are smooth and polished. Measures in spec with a micrometer.');
+    case 'flexplate': return c < 20 ? bad_('Cracks around the bolt holes.') : good_('Ring gear teeth are intact, no cracks.');
+    case 'intake_lower': return good_('Ports are clean, gasket surfaces flat.');
+    case 'harness': return good_('Connectors and pins are clean and the locks are intact.');
+    case 'converter': return good_('Shake it: no loose rattle inside. The hub is smooth.');
+    case 'trans_pump': return good_('Pump gears are unscored; the bushing is in spec.');
+    case 'trans_clutches': return f === 'burnt' ? bad_('Friction plates are black, glazed and smell burnt – they have been slipping.') : good_('Friction plates are evenly lined; steels are flat with no heat marks.');
+    case 'trans_gearset': return good_('Planetary pinions spin smoothly with no chipped teeth.');
+    case 'trans_pan': return info_('A light gray film on the magnet is normal wear. No chunks.');
+    case 'trans_filter': return c < 25 ? bad_('The filter media is clogged with dark, burnt-smelling fluid.') : good_('Filter is clean.');
+    case 'valve_body': if (onCar) return info_('Measure the shift solenoids at the connector with the multimeter.'); return f === 'solenoid' ? info_('Valve body looks clean. The fault is electrical – measure the solenoids.') : good_('Valves move freely; solenoids click when energized.');
+    case 'driveshaft': return good_('U-joints are tight with no play; balance weights intact.');
+    case 'bellhousing': return good_('No cracks around the mounting ears.');
+    case 'clutch': return f === 'worn' ? bad_('The friction plates are worn almost to the rivets/hubs and the stack height is way under spec – it slips.') : good_('Stack height in spec, plates flat and evenly worn.');
+    case 'gearbox_cover': case 'gearbox_sump': case 'clutch_cover': case 'dct_pan': return good_('Clean, flat mating face.');
+    case 'shift_actuator': return info_('Looks fine. Measure the solenoid valve with the multimeter.');
+    case 'selector': return f === 'worn' ? bad_('The fork pads for 3rd/4th are worn into a taper and the barrel detent is chewed – it can\'t hold the gear.') : good_('Fork pads and barrel tracks are in spec.');
+    case 'gear_cluster': return c < 20 ? bad_('Dog teeth on 4th are rounded off.') : good_('Gear teeth and dog rings are crisp – no chips or rounding.');
+    case 'dual_clutch': return f === 'slip' ? bad_('Clutch 1 (odd gears) is glazed and its plates are under minimum thickness – it slips.') : good_('Both clutch packs are in spec.');
+    case 'mechatronic': if (onCar) return info_('Can\'t check the TCM by eye – scan for codes and measure the solenoid circuits.'); return f === 'tcm' ? info_('Looks clean. The fault is in the electronics – measure the solenoid circuits.') : good_('Connector is clean; solenoids test in range.');
+  }
+  return null;
+}
+function solenoidRead(it) { const f = it.fault, bad = f === 'solenoid' || f === 'tcm' || f === 'open'; return { ...ohm(bad ? 'OL' : 4.6 + hash(String(it.uid)) * 1.2), m: bad ? 'One shift solenoid reads OPEN – its coil is broken. That is why it won\'t shift right.' : 'Shift solenoids all read 4–6 Ω. Good.' }; }
 
 // ---------- catalog, items, game state ----------
 const SK = {
@@ -2077,11 +2863,38 @@ const SK = {
   wheel: { n: 'Wheel & tire assembly', cat: 'Tires', $: 459, d: '17-inch alloy with mounted tire.' },
   tire: { n: 'Tire 235/55R17', cat: 'Tires', $: 149, cons: true, d: 'Mount it on a removed wheel (Inventory → wheel → Mount new tire).' },
   tire_plug: { n: 'Tire plug kit', cat: 'Tires', $: 12, cons: true, d: 'Fixes a nail in the tread. Use on a removed wheel.' },
+  head_1: { n: 'Cylinder head, bank 1 (reman, valves installed)', cat: 'Engine internals', $: 389, core: 80, d: 'Pressure-tested and resurfaced. Torque the head bolts in sequence.' },
+  head_2: { n: 'Cylinder head, bank 2 (reman, valves installed)', cat: 'Engine internals', $: 389, core: 80, d: 'Pressure-tested and resurfaced. Torque the head bolts in sequence.' },
+  headgasket: { n: 'Head gasket, MLS (either bank)', cat: 'Engine internals', $: 54, d: 'Multi-layer steel. Never reuse one – it crushes when torqued.' },
+  camcaps: { n: 'Camshaft bearing cap set', cat: 'Engine internals', $: 95, d: 'Line-bored to the head – keep them in order.' },
+  cam: { n: 'Camshaft (SOHC)', cat: 'Engine internals', $: 179, d: 'Billet roller cam with new journals.' },
+  rockers: { n: 'Roller rocker arm set (one bank)', cat: 'Engine internals', $: 119 },
+  timing_chain: { n: 'Timing chain & sprocket kit (one bank)', cat: 'Engine internals', $: 119, d: 'Chain, crank and cam sprockets, fixed guide.' },
+  chain_tensioner: { n: 'Timing chain tensioner & arm', cat: 'Engine internals', $: 74, d: 'A worn tensioner causes a rattle on cold start and P0016/P0018.' },
+  timing_cover: { n: 'Front timing cover (w/ seals)', cat: 'Engine internals', $: 169 },
+  oilpan: { n: 'Oil pan (w/ gasket)', cat: 'Engine internals', $: 119 },
+  oil_pickup: { n: 'Oil pickup tube & windage tray', cat: 'Engine internals', $: 49 },
+  oil_pump: { n: 'Oil pump', cat: 'Engine internals', $: 89, d: 'No pump = no oil pressure = seized engine in seconds.' },
+  maincaps: { n: 'Main bearing set & cap bolts', cat: 'Engine internals', $: 129 },
+  rodcap: { n: 'Rod cap with new bearing', cat: 'Engine internals', $: 39, d: 'Replaces a spun rod bearing. Torque in two steps.' },
+  piston: { n: 'Piston, rings & connecting rod', cat: 'Engine internals', $: 149 },
+  crankshaft: { n: 'Crankshaft (reground, w/ bearings)', cat: 'Engine internals', $: 459, core: 90 },
+  flexplate: { n: 'Flexplate & ring gear', cat: 'Engine internals', $: 109 },
+  intake_lower: { n: 'Lower intake manifold (w/ gaskets)', cat: 'Fuel & air', $: 219 },
+  harness: { n: 'Engine wiring harness', cat: 'Electrical', $: 349 },
+  driveshaft: { n: 'Driveshaft (balanced)', cat: 'Transmission', $: 329 },
+  converter: { n: 'Torque converter (reman)', cat: 'Transmission', $: 239, core: 50 },
+  trans_pump: { n: 'Transmission front pump', cat: 'Transmission', $: 279 },
+  trans_clutches: { n: 'Clutch drums & friction pack set', cat: 'Transmission', $: 319, d: 'Rebuild kit pre-assembled into the drums.' },
+  trans_gearset: { n: 'Planetary gearsets & output shaft', cat: 'Transmission', $: 449 },
+  trans_pan: { n: 'Transmission pan (w/ gasket)', cat: 'Transmission', $: 59 },
+  trans_filter: { n: 'Transmission filter', cat: 'Transmission', $: 26, d: 'Replace with every fluid service.' },
+  valve_body: { n: 'Valve body w/ shift solenoids', cat: 'Transmission', $: 389, core: 60, d: 'Solenoids measure 4–6 Ω. OL = open solenoid (P0750).' },
   coolant: { n: 'Coolant, 50/50 premix (1 gal)', cat: 'Fluids & supplies', $: 18, cons: true, d: 'Hold it, then click the coolant reservoir. Each jug fills ~50%.' },
   oil: { n: 'Engine oil 5W-30 (5 qt)', cat: 'Fluids & supplies', $: 34, cons: true, d: 'Hold it, then click the oil fill cap (driver valve cover). One jug = full.' },
   maf_cleaner: { n: 'MAF sensor cleaner', cat: 'Fluids & supplies', $: 9, cons: true, d: 'Cleans a dirty MAF element. Use on a removed MAF in the inventory.' },
 };
-const SHOP_CATS = ['Electrical', 'Ignition', 'Fuel & air', 'Cooling', 'Belt drive', 'Engine', 'Exhaust', 'Brakes', 'Tires', 'Fluids & supplies'];
+const SHOP_CATS = ['Electrical', 'Ignition', 'Fuel & air', 'Cooling', 'Belt drive', 'Engine', 'Engine internals', 'Transmission', 'Exhaust', 'Brakes', 'Tires', 'Fluids & supplies'];
 const partNo = sku => 'WB-' + String(1000 + Math.floor(hash(sku) * 8999));
 
 let UID = 1;
@@ -2161,6 +2974,12 @@ const LIFT_H = 1.35;
 
 // ---------- vehicle simulation ----------
 const DTC = {
+  P0016: 'Crankshaft / camshaft position correlation, bank 1 (timing chain)',
+  P0018: 'Crankshaft / camshaft position correlation, bank 2 (timing chain)',
+  P0521: 'Engine oil pressure sensor/switch range/performance (low pressure)',
+  P0700: 'Transmission control system malfunction (TCM requests MIL)',
+  P0750: 'Shift solenoid A malfunction',
+  P0811: 'Excessive clutch A slippage',
   P0102: 'Mass air flow (MAF) circuit low input',
   P0118: 'Engine coolant temp sensor circuit high input (open)',
   P0128: 'Coolant thermostat – temp below regulating temperature',
@@ -2207,6 +3026,7 @@ function cylMis(c) {
   const pl = itm('plug_' + c), inj = itm('injector_' + c);
   if (!pl || !inj || !inst('fuelrail')) return 1;
   let m = 0;
+  m = Math.max(m, gasketMis(c));
   if (packIgn()) { const w = itm('plugwire_' + c), coil = itm('coilpack'); if (!w || !coil) return 1; if (w.fault === 'open') m = 1; if (coil.fault === 'dead' || coil.fault === 'pair' + ENG.coilPair[c]) m = 1; }
   else { const coil = itm('coil_' + c); if (!coil || coil.fault === 'dead') return 1; }
   if (!tight('plug_' + c)) m = Math.max(m, 0.55);
@@ -2217,6 +3037,7 @@ function cylMis(c) {
 }
 function startCheck() {
   if (!pcmAlive()) return { ok: false, why: 'pcm' };
+  if (mechMissing()) return { ok: false, why: 'mech' };
   if (sparkDead()) return { ok: false, why: 'spark' };
   if (!good('fuse_fp') || !inst('fuelrail')) return { ok: false, why: 'fuel' };
   if (!inst('ckp') || fault('ckp', 'dead')) return { ok: false, why: 'ckp' };
@@ -2235,12 +3056,15 @@ function crankCodes() {
   for (let c = 1; c <= VS.cyl; c++) if (fault('injector_' + c, 'open')) setDTC('P020' + c);
   if (S.crankT > 1.6 && (!inst('cmp') || fault('cmp', 'intermittent'))) setDTC('P0340');
 }
+function mechSay(t) { if (S.mechSaid === t) return; S.mechSaid = t; toast(t, 'warn'); }
 function stall(msg, kind) {
   G.engine = 'off'; G.rpm = 0; S.runT = 0; AU.engineStop();
   if (msg) toast(msg, kind || 'bad');
 }
 function startEngine() {
-  G.engine = 'running'; S.runT = 0; S.crankT = 0; G.rpm = 1150; AU.engineStart();
+  G.engine = 'running'; S.runT = 0; S.crankT = 0; G.rpm = 1150; AU.engineStart(); S.leakSaid = 0;
+  if (chainNoise()) setTimeout(() => toast('A loud metallic rattle from the front of the engine for a couple of seconds, then it quiets down.', 'warn'), 400);
+  if (knockCyl()) setTimeout(() => toast('A deep, heavy knocking from the bottom of the engine that follows the revs.', 'warn'), 700);
   if (!inst('cmp') || fault('cmp', 'intermittent')) setDTC('P0340');
   TUT.ping('start');
 }
@@ -2272,12 +3096,14 @@ function simUpdate(dt) {
   if (key === 'start' && G.engine !== 'running') {
     if (!pw) { S.crankState = 'dead'; }
     else if (!inst('starter')) S.crankState = 'none';
+    else if (!starterEngages()) { if (S.crankState !== 'free') { AU.solenoid(); mechSay('The starter whirs but nothing turns – ' + (has('flexplate') && !inst('flexplate') ? 'the flexplate/flywheel is off, so the starter has no ring gear to drive.' : 'the crankshaft is out!')); } S.crankState = 'free'; S.crankV = battRestV() - 0.4; G.rpm = 0; }
+    else if (mechJam()) { if (S.crankState !== 'jam') { AU.clunk(true); mechSay(mechJam()); } S.crankState = 'jam'; S.crankV = battRestV() - 2.2; G.rpm = 0; }
     else if (fault('starter', 'dead')) { if (S.crankState !== 'click') { AU.solenoid(); } S.crankState = 'click'; S.crankV = battRestV() - 0.1; }
     else {
       const v = crankVoltage(); S.crankV = v;
       if (v < 9.3) { S.crankState = 'rapid'; S.clicking = true; S.lastCrank = { v, state: 'rapid' }; }
       else {
-        S.crankState = 'crank'; S.crankT += dt; G.rpm = (v < 10.3 ? 135 : 215) + Math.sin(simClock * 30) * 25;
+        S.crankState = 'crank'; S.crankT += dt; const mm = mechMissing(); G.rpm = (v < 10.3 ? 135 : mm && /head|piston|gasket/.test(mm.id) ? 290 : 215) + Math.sin(simClock * 30) * 25; if (mm && S.crankT > 1.2) mechSay('It spins over but there is nothing to fire – ' + mm.t + '.');
         S.lastCrank = { v, state: 'crank' };
         if (b && !G.tools.jump) b.charge = Math.max(0, b.charge - 0.45 * dt);
         crankCodes();
@@ -2285,12 +3111,12 @@ function simUpdate(dt) {
         if (sc.ok && S.crankT > sc.delay && !S.compTest) startEngine();
       }
     }
-  } else if (G.engine !== 'running') { if (S.crankState) { S.crankState = null; S.crankT = 0; } G.rpm = Math.max(0, G.rpm - 900 * dt); }
+  } else if (G.engine !== 'running') { if (S.crankState) { S.crankState = null; S.crankT = 0; } S.mechSaid = null; G.rpm = Math.max(0, G.rpm - 900 * dt); }
   // ----- running -----
   if (G.engine === 'running') {
     if (key === 'off') stall();
     else if (!pw) stall('The engine died – it lost electrical power.');
-    else if (!pcmAlive() || sparkDead() || !good('fuse_fp') || !inst('ckp') || fault('ckp', 'dead') || !inst('fuelrail') || !inst('throttle_body')) stall('The engine stumbled and died.');
+    else if (!pcmAlive() || sparkDead() || !good('fuse_fp') || !inst('ckp') || fault('ckp', 'dead') || !inst('fuelrail') || !inst('throttle_body') || mechMissing() || !starterEngages() || mechJam()) stall('The engine stumbled and died.');
   }
   if (G.engine === 'running') {
     S.runT += dt;
@@ -2315,7 +3141,12 @@ function simUpdate(dt) {
     if (fault('hose_lower', 'cracked') || fault('hose_upper', 'cracked')) G.fl.coolant = Math.max(0, G.fl.coolant - 0.35 * dt);
     if (G.temp > 261) { stall('PCM fail-safe: the engine shut down to protect itself from overheating!'); AU.chime(); }
     // oil
-    if (G.fl.oil < 25) { S.oilLowT += dt; if (S.oilLowT > 8) { seizeEngine(); return; } } else S.oilLowT = 0;
+    if (!oilPressureOK()) { S.oilLowT += dt; if (S.oilLowT > 0.6 && !S.oilWarn) { S.oilWarn = 1; toast('OIL PRESSURE warning light! Shut the engine off now!', 'bad'); AU.chime(); } if (S.oilLowT > 8) { seizeEngine(); return; } } else { S.oilLowT = 0; S.oilWarn = 0; }
+    const olr = oilLeakRate(); if (olr) { G.fl.oil = Math.max(0, G.fl.oil - olr * 0.4 * dt); if (!S.leakSaid) { S.leakSaid = 1; toast('Oil is spraying out of the open engine!', 'bad'); } }
+    const cb = coolantBurn(); if (cb) { G.fl.coolant = Math.max(0, G.fl.coolant - cb * dt); S.whiteSmoke = 1; } else S.whiteSmoke = 0;
+    if (S.runT > 6) EI.banks.forEach(b => { if (fault('chaintens_' + b.key, 'worn') || fault('chain_' + b.key, 'stretched')) setDTC(b.no === 1 ? 'P0016' : 'P0018'); });
+    if (S.runT > 9 && knockCyl()) setDTC('P0521');
+    if (S.runT > 4) { if (fault('valve_body', 'solenoid')) setDTC('P0750'); if (fault('mechatronic', 'tcm')) setDTC('P0700'); }
     // fuel trims
     let leak = 0;
     if (fault('intake_tube', 'cracked')) leak += 0.19; if (fault('pcv', 'cracked')) leak += 0.17; if (has('pcv') && !inst('pcv')) leak += 0.22;
@@ -2349,6 +3180,7 @@ function simUpdate(dt) {
   const draining = inst('radiator') && !inst('petcock');
   if (draining && G.fl.coolant > 0) G.fl.coolant = Math.max(0, G.fl.coolant - 22 * dt);
   if (!inst('drain_plug') && G.fl.oil > 0) G.fl.oil = Math.max(0, G.fl.oil - 18 * dt);
+  if (has('oilpan') && !inst('oilpan') && G.fl.oil > 0) G.fl.oil = Math.max(0, G.fl.oil - 30 * dt);
   if (!inst('oil_filter') && inst('drain_plug') && G.fl.oil > 0) G.fl.oil = Math.max(0, G.fl.oil - 9 * dt);
 }
 
@@ -2375,6 +3207,7 @@ function liveData() {
     ['Engine RPM', Math.round(G.rpm) + ' rpm'], ['Coolant temp (ECT)', Math.round(ectReading()) + ' °F'], ['Intake air temp', '84 °F'],
     has('maf') ? ['MAF', maf.toFixed(2) + ' g/s'] : ['MAP', run ? (31 + Math.sin(t) * 1.2).toFixed(0) + ' kPa' : '99 kPa'], ['Calc. load', run ? (19 + Math.sin(t) * 1.5).toFixed(0) + ' %' : '0 %'],
     ...(bp == null ? [] : [['Boost', (bp < 0 ? bp.toFixed(1) + ' psi (vacuum)' : '+' + bp.toFixed(1) + ' psi')]]),
+    ['Oil pressure', run ? (oilPressureOK() ? (knockCyl() ? 9 + Math.sin(t * 3) * 3 : 38 + Math.sin(t) * 1.5).toFixed(0) + ' psi' : '0 psi') : '0 psi'], ['Cam timing bank 1 / 2', run ? EI.banks.map(b => (fault('chaintens_' + b.key, 'worn') || fault('chain_' + b.key, 'stretched') ? -9.5 + Math.sin(t * 2) * 1.4 : 0.4 + Math.sin(t + b.no) * 0.3).toFixed(1)).join(' / ') + ' °' : '--'],
     ['STFT bank 1 / 2', run ? `${S.stft.toFixed(1)} / ${(S.stft + 0.6).toFixed(1)} %` : '0.0 / 0.0 %'], ['LTFT bank 1 / 2', `${S.ltft.toFixed(1)} / ${(S.ltft - 0.4).toFixed(1)} %`],
     [has('o2_b1s2') ? 'O2 B1S1 / B2S1' : 'Lambda B1 / B2', `${o2up(1).toFixed(2)} / ${o2up(2).toFixed(2)} V`], ...(has('o2_b1s2') ? [['O2 B1S2 / B2S2', `${o2dn(1).toFixed(2)} / ${o2dn(2).toFixed(2)} V`]] : []),
     ['Control module V', S.sysV.toFixed(1) + ' V'], ['Fuel pump cmd', (G.key === 'start' || run) && good('fuse_fp') ? 'ON' : 'OFF'],
@@ -2565,7 +3398,34 @@ TPL.boost = { tier: 3, title: 'Down on power, whoosh under boost', labor: 230,
 TPL.killsw = { tier: 1, title: 'Car is completely dead', labor: 80,
   complaint: ['Car is totally dead in the garage – no dash, no fuel pump prime, nothing. Battery was on the charger all week.'],
   setup() { const it = G.slots.killsw.item; it.fault = 'open'; it.cond = 10; G.slots.battery.item.charge = ri(88, 98); return [P('killsw', 'Power restored – car starts')]; } };
-const BOARD_POOL = ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'boost', 'killsw', 'combo'];
+const bankShort = b => 'bank ' + b.no;
+TPL.headgasket = { tier: 3, title: 'Losing coolant, white smoke, overheating', labor: 620,
+  complaint: ['It keeps losing coolant but there are never any puddles. White smoke out the tailpipe, it runs rough when cold, and now it overheats on the highway.', 'Check engine light flashing, sweet white smoke from the exhaust and I have to add coolant every few days. My buddy says head gasket.'],
+  setup() { const b = pick(EI.banks), i = ri(0, b.cyls.length - 2), cyls = [b.cyls[i], b.cyls[i + 1]], it = G.slots['headgasket_' + b.key].item; it.fault = 'blown'; it.cond = 4; it.cyls = cyls;
+    G.fl.coolant = ri(48, 60); G.fl.oilLife = ri(4, 12); G.fl.milky = true; G.slots.oil_filter.item.cond = 10; G.dtcs = { P0300: { at: 'running' } }; cyls.forEach(c => G.dtcs['P030' + c] = { at: 'running' });
+    return [P('headgasket_' + b.key, `Head gasket replaced (${bankShort(b)})`), { type: 'fluid', f: 'coolant', min: 85, desc: 'Coolant full' }, { type: 'oil', desc: 'Coolant-contaminated oil changed' }]; } };
+TPL.timing = { tier: 3, title: 'Rattle on start-up, check engine light', labor: 480,
+  complaint: ['Loud rattle from the front of the engine for a couple of seconds every cold start, then it goes quiet. Check engine light is on.', 'Sounds like a can of marbles when I start it in the morning. The check engine light came on last week.'],
+  setup() { const b = pick(EI.banks), t = G.slots['chaintens_' + b.key].item; t.fault = 'worn'; t.cond = 8; const iss = [P('chaintens_' + b.key, `Timing chain tensioner replaced (${bankShort(b)})`)];
+    if (chance(0.5)) { const ch = G.slots['chain_' + b.key].item; ch.fault = 'stretched'; ch.cond = 14; iss.push(P('chain_' + b.key, `Timing chain replaced (${bankShort(b)})`)); }
+    G.dtcs = { [b.no === 1 ? 'P0016' : 'P0018']: { at: 'running' } }; return iss.concat([{ type: 'fluid', f: 'coolant', min: 85, desc: 'Coolant full' }]); } };
+TPL.knock = { tier: 3, title: 'Knocking from the bottom end', labor: 560,
+  complaint: ['Deep knocking noise from the engine that gets faster when I rev it. The oil light flickers at red lights.', 'It started knocking really loud yesterday – sounds like a hammer inside the engine. I think the oil was low.'],
+  setup() { const c = pick(cylNos()), it = G.slots['rodcap_' + c].item; it.fault = 'spun'; it.cond = 3; G.fl.oil = ri(66, 74); G.fl.oilLife = ri(3, 9); G.slots.oil_filter.item.cond = 10; G.dtcs = { P0521: { at: 'running' } };
+    return [P('rodcap_' + c, `Rod bearing #${c} replaced – knock gone`), { type: 'oil', desc: 'Fresh oil & new filter' }]; } };
+TPL.shifting = { tier: 2, title: 'Shifting problem', labor: 340,
+  complaint: ['Transmission bangs into 2nd and then won\'t shift any higher. Check engine light is on.', 'Shifts really hard, then it gets stuck in one gear on the highway.'],
+  setup() {
+    if (has('valve_body')) { const it = G.slots.valve_body.item; it.fault = 'solenoid'; it.cond = 10; G.dtcs = { P0750: { at: 'running' } }; return [P('valve_body', 'Valve body / shift solenoid replaced – shifts normally')]; }
+    if (has('selector')) { const it = G.slots.selector.item; it.fault = 'worn'; it.cond = 9; G.dtcs = {}; return [P('selector', 'Selector forks replaced – holds every gear')]; }
+    const it = G.slots.mechatronic.item; it.fault = 'tcm'; it.cond = 8; G.dtcs = { P0700: { at: 'running' } }; return [P('mechatronic', 'Mechatronic unit replaced – shifts normally')]; } };
+TPL.slipping = { tier: 3, title: 'Transmission slipping', labor: 720,
+  complaint: ['Engine revs up but the car barely accelerates, especially going up hills. There is a burnt smell after driving.', 'It slips between gears – revs flare and then it bangs in. Fluid smells burnt.'],
+  setup() {
+    if (has('trans_clutches')) { const it = G.slots.trans_clutches.item; it.fault = 'burnt'; it.cond = 6; const f = G.slots.trans_filter.item; f.cond = 8; G.dtcs = {}; return [P('trans_clutches', 'Clutch packs replaced – no slipping'), P('trans_filter', 'Transmission filter replaced')]; }
+    if (has('clutch')) { const it = G.slots.clutch.item; it.fault = 'worn'; it.cond = 7; G.dtcs = {}; return [P('clutch', 'Race clutch replaced – no slip under power')]; }
+    const it = G.slots.dual_clutch.item; it.fault = 'slip'; it.cond = 7; G.dtcs = { P0811: { at: 'running' } }; return [P('dual_clutch', 'Dual-clutch module replaced – no slip')]; } };
+const BOARD_POOL = ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'boost', 'killsw', 'headgasket', 'timing', 'knock', 'shifting', 'slipping', 'combo'];
 
 function makeOffer(tplId, veh) {
   veh = veh || G.veh || 'mustang'; const V = VEH[veh];
@@ -2670,7 +3530,8 @@ function decorSync() {
 }
 
 // ---------- requirement checks ----------
-const VERB = { batt_neg: 'Disconnect', batt_pos: 'Disconnect', pdb_lid: 'Open', hood: 'Open', frunk: 'Open', oilcap: 'Open', petcock: 'Open', dipstick: 'Pull' };
+const VERB = { batt_neg: 'Disconnect', batt_pos: 'Disconnect', pdb_lid: 'Open', hood: 'Open', frunk: 'Open', oilcap: 'Open', petcock: 'Open', dipstick: 'Pull', trans: 'Lower' };
+const CLOSEV = { batt_neg: 'Connect', batt_pos: 'Connect', trans: 'Raise' };
 const LIVE_OK = ['hood', 'frunk', 'dipstick', 'pdb_lid', 'oilcap'];
 const nm = id => PD[id].n.charAt(0).toLowerCase() + PD[id].n.slice(1);
 const hoodOpen = () => !inst('hood');
@@ -2689,7 +3550,7 @@ function accessBlock(id, op = 'remove') {
 }
 function coverBlock(id) {
   for (const d of PARTS) if (d.req.includes(id)) {
-    if (!inst(d.id)) return d.swing ? `${d.id.startsWith('batt') ? 'Connect' : 'Close'} the ${nm(d.id)} first.` : `Install the ${nm(d.id)} first.`;
+    if (!inst(d.id)) return d.swing ? `${CLOSEV[d.id] || 'Close'} the ${nm(d.id)}${d.id === 'trans' ? ' back into place' : ''} first.` : `Install the ${nm(d.id)} first.`;
     if (!tight(d.id)) return `Tighten the ${nm(d.id)} first.`;
   }
   return null;
@@ -2711,7 +3572,7 @@ function toggleSwing(id) {
   const opening = s.installed, liveOK = LIVE_OK.includes(id), lid = id === 'hood' || id === 'frunk';
   if (opening) {
     if (!lid) { const b = accessBlock(id, 'swing'); if (b) return fail(b); }
-    if (d.nf && s.fastened > 0) return fail(`Loosen the terminal nut first – use the ratchet.`);
+    if (d.nf && s.fastened > 0) return fail(id === 'trans' ? 'Unbolt the bellhousing bolts first – impact wrench or ratchet.' : `Loosen the terminal nut first – use the ratchet.`);
   } else if (!lid) {
     let b = installBlock(id); if (b === 'Shut the engine off first!' && liveOK) b = null; if (b) return fail(b);
   }
@@ -2738,7 +3599,8 @@ function removePart(id) {
   if (G.held === it.uid) G.held = null;
   r.busy = true; const dir = V(...(d.dir || [0, 1, 0])).normalize(), p0 = r.g.position.clone();
   tween(0.38, k => { r.g.position.copy(p0).addScaledVector(dir, ease(k) * 0.28); }, () => { r.busy = false; syncObj(id); });
-  AU.clunk(['battery', 'radiator', 'alternator', 'starter', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr', 'cat_1', 'cat_2', 'plenum', 'ac_comp', 'turbo_l', 'turbo_r'].includes(id));
+  if (bsku(it.sku) === 'headgasket' && it.fault !== 'blown') { it.fault = 'used'; it.cond = 12; it.cyls = null; }
+  AU.clunk(!!d.heavy || ['battery', 'radiator', 'alternator', 'starter', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr', 'cat_1', 'cat_2', 'plenum', 'ac_comp', 'turbo_l', 'turbo_r'].includes(id));
   if (id === 'drain_plug') toast('Oil is draining into the pan…');
   if (id === 'oil_filter') toast('Filter off. A little oil dribbled into the pan.');
   TUT.ping('remove:' + id);
@@ -2752,6 +3614,7 @@ function installPart(id) {
   const b = installBlock(id); if (b) return fail(b);
   G.inv = G.inv.filter(x => x !== it); G.held = null;
   s.item = it; s.installed = true; s.fastened = (d.tool === 'hand' && d.thr) ? d.nf : 0;
+  if (bsku(it.sku) === 'headgasket' && it.fault && !it.cyls) { const b = EI.banks.find(q => 'headgasket_' + q.key === id); it.cyls = b ? [pick(b.cyls)] : []; }
   const r = OBJ[id]; syncObj(id); r.busy = true; const dir = V(...(d.dir || [0, 1, 0])).normalize(), p1 = r.g.position.clone(); r.g.visible = true;
   tween(0.35, k => { r.g.position.copy(p1).addScaledVector(dir, (1 - ease(k)) * 0.25); }, () => { r.busy = false; syncObj(id); });
   AU.clunk(false);
@@ -2763,7 +3626,7 @@ function installPart(id) {
 function fasten(id, tool) {
   const d = PD[id], s = G.slots[id], r = OBJ[id];
   if (r.busy) return;
-  if (!s.installed) return fail(d.swing ? `Connect the ${nm(id)} first.` : 'Nothing is installed there.');
+  if (!s.installed) return fail(d.swing ? `${CLOSEV[id] || 'Connect'} the ${nm(id)}${id === 'trans' ? ' back into place' : ''} first.` : 'Nothing is installed there.');
   if (!d.nf) return fail(`The ${nm(id)} isn't bolted on – use your hands.`);
   if (d.tool === 'hand') return fail(`The ${nm(id)} is hand-tight only – use your hands.`);
   if (d.tool === 'ratchet' && tool === 'impact') return fail(d.thr ? `Never hammer a ${nm(id)} in with an impact – you'll strip the threads. Use the ratchet.` : `Too small and delicate for the impact – use the ratchet.`);
@@ -2791,7 +3654,7 @@ function useConsumable(it, id) {
   if (bsku(sku) === 'coolant') {
     if (!['degas', 'radiator'].includes(id)) return fail('Pour coolant into the coolant reservoir (degas bottle).');
     if (!bayOK(PD.degas)) return fail(bayMsg(PD.degas));
-    const open = ['radiator', 'hose_upper', 'hose_lower', 'waterpump', 'thermostat', 'degas', 'ect'].find(x => !inst(x));
+    const open = (PARTS.find(d => d.drain === 'coolant' && !d.swing && !inst(d.id) && !(d.par && PD[d.par] && !inst(d.par))) || {}).id;
     if (open || !inst('petcock')) { consume(); return fail(open ? `Coolant pours straight out – the ${nm(open)} is missing! Jug wasted.` : 'Coolant runs right out of the open drain petcock! Jug wasted.'); }
     if (G.fl.coolant >= 99) return fail('Coolant is already full.');
     G.fl.coolant = Math.min(100, G.fl.coolant + 50); consume(); AU.pop(); toast(`Poured in coolant – reservoir now at ${Math.round(G.fl.coolant)}%.`, 'ok'); return true;
@@ -2801,9 +3664,10 @@ function useConsumable(it, id) {
     if (skVeh(sku) && skVeh(sku) !== G.veh) return fail(`That oil is for the ${VEH[skVeh(sku)].short} – buy the right oil for this car.`);
     if (!bayOK(PD[VS.oilFill])) return fail(bayMsg(PD[VS.oilFill]));
     if (PD[VS.oilFill].swing && inst(VS.oilFill)) return fail('Open the oil fill cap first (Hands).');
-    if (!inst('drain_plug') || !inst('oil_filter')) { consume(); return fail(`Oil gushes out the bottom – the ${!inst('drain_plug') ? 'drain plug' : 'oil filter'} is missing! Jug wasted.`); }
+    const hole = ['oilpan', 'drain_plug', 'oil_filter', 'timing_cover'].find(x => has(x) && !inst(x) && !(PD[x].par && PD[x].par !== 'E' && PD[x].par !== 'C' && !inst(PD[x].par)));
+    if (hole) { consume(); return fail(`Oil gushes straight out – the ${nm(hole)} is off! Jug wasted.`); }
     if (G.fl.oil >= 98) return fail('Oil is already at FULL.');
-    const before = G.fl.oil; G.fl.oilLife = before < 15 ? 100 : Math.round((G.fl.oilLife * before + 100 * (100 - before)) / 100); G.fl.oil = 100; consume(); AU.pop(); toast(before < 15 ? 'Filled with fresh oil – dipstick reads FULL.' : 'Topped off the oil to FULL.', 'ok'); TUT.ping('oil'); return true;
+    const before = G.fl.oil; if (before < 15) G.fl.milky = false; G.fl.oilLife = before < 15 ? 100 : Math.round((G.fl.oilLife * before + 100 * (100 - before)) / 100); G.fl.oil = 100; consume(); AU.pop(); toast(before < 15 ? 'Filled with fresh oil – dipstick reads FULL.' : 'Topped off the oil to FULL.', 'ok'); TUT.ping('oil'); return true;
   }
   return fail('Use that from the Inventory panel.');
 }
@@ -2814,6 +3678,7 @@ function inspectInfo(it, id) {
   const onCar = !!id && itm(id) === it, f = it.fault, c = it.cond, beltOn = inst('belt');
   const kind = bsku(it.sku);
   const spin = (okTxt) => { if (onCar && beltOn) return info_("You can't spin the pulley by hand with the belt on. Listen with the stethoscope (engine running), or remove the belt and spin it."); if (f === 'bearing') return bad_('Pulley spins rough and gritty with side-to-side play – the bearing is worn out.'); return good_(okTxt || 'Pulley spins smooth and quiet.'); };
+  const ii = internalInspect(kind, it, onCar); if (ii) return ii;
   switch (kind) {
     case 'battery': return f === 'dead_cell' ? bad_('Date code shows it is about 7 years old. The case bulges a little and one cell looks dry.') : good_(`Date code shows it is about ${Math.max(1, Math.round((100 - c) / 14))} year(s) old. Case and terminals look clean.`);
     case 'alternator': { const r = spin(); if (r.c === 'good' && f === 'no_output') return info_('Spins smoothly. Electrical failures don\'t show from the outside – check charging voltage with the engine running.'); return r; }
@@ -2853,11 +3718,12 @@ function inspectInfo(it, id) {
     default: return c < 30 ? info_('Shows some wear, but nothing obviously wrong.') : good_('Looks good.');
   }
 }
-function dipstickText() { const l = G.fl.oil; return `Oil level: ${l < 15 ? 'BONE DRY – no oil on the stick!' : l < 60 ? 'LOW (' + Math.round(l) + '%)' : l > 112 ? 'OVERFULL' : 'between the marks (' + Math.round(l) + '%)'}. ${l > 15 ? (G.fl.oilLife < 25 ? 'Oil is black and gritty – due for a change.' : G.fl.oilLife > 85 ? 'Oil is fresh and amber.' : 'Oil is dark but OK.') : ''}`; }
+function dipstickText() { const l = G.fl.oil; if (G.fl.milky && l > 15) return `Oil level ${Math.round(l)}%. The oil on the stick is milky tan, like chocolate milk – coolant is getting into the oil (head gasket?).`; return `Oil level: ${l < 15 ? 'BONE DRY – no oil on the stick!' : l < 60 ? 'LOW (' + Math.round(l) + '%)' : l > 112 ? 'OVERFULL' : 'between the marks (' + Math.round(l) + '%)'}. ${l > 15 ? (G.fl.oilLife < 25 ? 'Oil is black and gritty – due for a change.' : G.fl.oilLife > 85 ? 'Oil is fresh and amber.' : 'Oil is dark but OK.') : ''}`; }
 const ohm = v => v === 'OL' ? { v: 'OL', u: 'Ω' } : v >= 1000 ? { v: (v / 1000).toFixed(2), u: 'kΩ' } : { v: v.toFixed(v < 10 ? 2 : 1), u: 'Ω' };
 function ectOhms(tF) { const T = [[-40, 925000], [50, 58750], [68, 37300], [104, 16150], [140, 7700], [176, 3840], [212, 1550], [248, 750]]; for (let i = 0; i < T.length - 1; i++) if (tF <= T[i + 1][0]) { const k = (tF - T[i][0]) / (T[i + 1][0] - T[i][0]); return T[i][1] * Math.pow(T[i + 1][1] / T[i][1], k); } return 700; }
 function meterRead(it, id) {
   const f = it.fault, onCar = !!id && itm(id) === it, seed = hash(String(it.uid));
+  if (['valve_body', 'mechatronic', 'shift_actuator'].includes(bsku(it.sku))) return solenoidRead(it);
   switch (bsku(it.sku)) {
     case 'battery': {
       if (onCar && G.engine === 'running') return { v: S.sysV.toFixed(2), u: 'V DC', m: S.sysV > 13.6 ? 'Charging voltage is healthy (13.8–14.7 V).' : 'Engine running but under 13.5 V – the battery is NOT being charged!' };
@@ -2885,6 +3751,8 @@ function meterRead(it, id) {
 function stethInfo(id) {
   const d = PD[id], it = itm(id);
   if (G.engine !== 'running') return { k: 'silent', t: 'Start the engine first – nothing to listen to.' };
+  if (id === 'timing_cover') return chainNoise() ? { k: 'grind', t: 'Loud slapping and rattling behind the timing cover – the chain is loose on its tensioner.', c: 'bad' } : { k: 'smooth', t: 'Smooth, even whir of the timing chain behind the cover.', c: 'good' };
+  if (id === 'oilpan' || id === 'maincaps' || id === 'oil_pickup') { const kc = knockCyl(); return kc ? { k: 'grind', t: `Heavy, deep KNOCK from the bottom end, loudest under cylinder #${kc}. It gets faster with the revs – a rod bearing is gone.`, c: 'bad' } : { k: 'smooth', t: 'Quiet bottom end – no knocks.', c: 'good' }; }
   if (!d || !it) return { k: 'smooth', t: 'Just general engine noise.' };
   const kind = d.steth;
   if (kind === 'injector') return it.fault === 'open' ? { k: 'silent', t: `No clicking at all from injector #${d.cyl} – it is not firing!`, c: 'bad' } : it.fault === 'clogged' ? { k: 'click', t: `Injector #${d.cyl} clicks, but sounds a bit dull. Electrically it is working.` } : { k: 'click', t: `Crisp, steady clicking from injector #${d.cyl}.`, c: 'good' };
@@ -2961,11 +3829,12 @@ function actOn(t) { // t: {part, ghost, fixed}
 }
 function compressionTest(c) {
   if (!powered() || !inst('starter') || fault('starter', 'dead') || crankVoltage() < 9.3) return fail("The engine won't crank, so you can't test compression (check battery/starter).");
+  if (!starterEngages() || mechJam()) return fail("The engine can't turn over right now, so there is nothing to test – " + (mechJam() || 'the crank/flexplate is out.'));
   if (G.engine === 'running') return fail('Shut the engine off first.');
   showDevice('comp', `Cylinder #${c}`, 'Fuel and spark disabled – cranking…', '', { v: '0', u: 'PSI' });
-  S.compTest = true; G.key = 'start'; const psi = Math.round(VS.comp[0] + 12 + hash('cmp' + c + (G.job ? G.job.ro : '')) * (VS.comp[1] - VS.comp[0] - 22)); const dv = $('#meter .lcd2');
+  S.compTest = true; G.key = 'start'; const psi = compPsi(c); const dv = $('#meter .lcd2');
   S.compTest = true;
-  tween(2.2, k => { if (dv) dv.textContent = Math.round(psi * Math.min(1, k * 1.4)); }, () => { G.key = 'on'; S.compTest = false; showDevice('comp', `Cylinder #${c}`, `${psi} psi – healthy (spec ${VS.comp[0]}–${VS.comp[1]}, within 10% of each other).`, 'good', { v: String(psi), u: 'PSI' }); if (G.job) G.job.notes.push(`Compression cyl ${c}: ${psi} psi`); });
+  tween(2.2, k => { if (dv) dv.textContent = Math.round(psi * Math.min(1, k * 1.4)); }, () => { G.key = 'on'; S.compTest = false; const ok = psi >= VS.comp[0] - 5; showDevice('comp', `Cylinder #${c}`, ok ? `${psi} psi – healthy (spec ${VS.comp[0]}–${VS.comp[1]}, within 10% of each other).` : psi === 0 ? '0 psi – no compression at all. Something is open: head, head gasket or piston missing, or the head is not bolted down.' : `${psi} psi – LOW (spec ${VS.comp[0]}–${VS.comp[1]}). Leaking past a valve, ring or the head gasket.`, ok ? 'good' : 'bad', { v: String(psi), u: 'PSI' }); if (G.job) G.job.notes.push(`Compression cyl ${c}: ${psi} psi`); });
 }
 
 // ---------- inventory actions ----------
@@ -3029,6 +3898,8 @@ function deliverCar() {
   const looseOther = loose.length - looseLug.length; if (looseOther) { pens.push({ desc: `Loose fasteners (${looseOther} parts) – comeback`, amt: -35 * looseOther }); rep -= 0.15 * looseOther; }
   if (sw.some(x => x.id === 'batt_neg' || x.id === 'batt_pos')) { pens.push({ desc: 'Battery cable left disconnected – car dead at pickup', amt: -40 }); rep -= 0.3; }
   if (sw.some(x => x.id === 'petcock')) { pens.push({ desc: 'Radiator drain left open', amt: -60 }); rep -= 0.3; }
+  if (EI.banks.some(b => fault('headgasket_' + b.key, 'used'))) { pens.push({ desc: 'Reused a crushed head gasket – it leaked, comeback', amt: -260 }); rep -= 0.6; }
+  if (sw.some(x => x.id === 'trans')) { pens.push({ desc: 'Transmission left hanging on the jack – car towed back', amt: -400 }); rep -= 1; }
   if (sw.some(x => x.id === 'oilcap')) { pens.push({ desc: 'Oil fill cap left off – oil sprayed all over the engine', amt: -90 }); rep -= 0.3; }
   if (G.fl.coolant < 60) { rep -= 0.3; notes.push('Coolant was low at pickup.'); }
   if (G.fl.oil < 60) { rep -= 0.4; notes.push('Oil was low at pickup.'); }
@@ -3125,7 +3996,7 @@ function partPanel() {
   const extra = [bayOK(d) ? '' : `<li style="color:#ffb4aa">✗ ${esc(bayMsg(d).replace(' first.', ''))}</li>`, d.lift ? `<li style="color:${G.liftUp ? '#7ee3a4' : '#ffb4aa'}">${G.liftUp ? '✓' : '✗'} Lift raised</li>` : '', d.drain === 'coolant' ? `<li style="color:${G.fl.coolant <= 6 ? '#7ee3a4' : '#ffb4aa'}">${G.fl.coolant <= 6 ? '✓' : '✗'} Coolant drained</li>` : '', d.drain === 'oil' ? `<li style="color:${G.fl.oil <= 6 ? '#7ee3a4' : '#ffb4aa'}">${G.fl.oil <= 6 ? '✓' : '✗'} Oil drained</li>` : ''].join('');
   const held = G.inv.find(x => x.uid === G.held);
   const acts = [];
-  if (d.swing) acts.push(`<button class="btn sm" data-pa="swing">${s.installed ? (VERB[id] || 'Open') : (id === 'batt_neg' || id === 'batt_pos' ? 'Connect' : 'Close')}</button>`);
+  if (d.swing) acts.push(`<button class="btn sm" data-pa="swing">${s.installed ? (VERB[id] || 'Open') : (CLOSEV[id] || 'Close')}</button>`);
   else if (s.installed) acts.push(`<button class="btn sm" data-pa="remove">Remove</button>`);
   else if (held && held.sku === d.sku) acts.push(`<button class="btn sm pri" data-pa="install">Install held part</button>`);
   else if (G.inv.some(x => x.sku === d.sku)) acts.push(`<button class="btn sm pri" data-pa="holdmatch">Hold a matching part</button>`);
@@ -3323,6 +4194,19 @@ function showReport(r) {
    ${r.notes.length ? `<p>${r.notes.map(esc).join('<br>')}</p>` : ''}
    <div class="acts"><button class="btn pri" data-open="board">Next customer</button></div></div>`);
 }
+function teardownHelp() {
+  const v6 = VS.id === 'mustang', tr = has('trans') ? 'Raise the lift, remove the driveshaft, starter and both catalytic converters, loosen the 8 bellhousing bolts, then Hands on the transmission lowers it onto the jack. Then: torque converter (slides out the front) → front pump → clutch drums → planetary gearsets. Pan → filter → valve body come off from underneath with the transmission in place.'
+    : has('selector') ? 'Rear transaxle: sump plate and rear cover → paddle-shift actuator → selector barrel & forks → gear cluster (all from underneath, lift raised). Clutch: propshaft and starter off → bellhousing → multi-plate clutch → flywheel.'
+    : 'Transaxle: oil pan → mechatronic unit → rear cover → gear shafts (from underneath, lift raised). Clutch: access cover under the bellhousing → dual-clutch module → flywheel.';
+  return `<h3>Engine &amp; transmission teardown</h3><table>
+  <tr><td>Top end</td><td>Drain the coolant. ${v6 ? 'Plenum → fuel rail → harness → lower intake (injectors and thermostat come with it) → plug wires → valve cover' : 'Coils → intake manifold → fuel rails → harness → cam cover'} → cam bearing caps → camshaft${v6 ? '' : 's'} → ${v6 ? 'rocker arms' : 'finger followers'}. Spark plugs ${v6 ? '' : 'and injectors '}stay in the head.</td></tr>
+  <tr><td>Timing drive</td><td>Belt → crank balancer → water pump → belt tensioner & idler → ${v6 ? 'crank sensor' : 'crank & cam sensors, thermostat'} → front timing cover → chain tensioner → timing chain & sprockets (one per bank).</td></tr>
+  <tr><td>Cylinder head</td><td>With the chain, exhaust manifold and intake off: loosen the head bolts (ratchet only), lift the head, then the head gasket. <b>Always fit a new head gasket</b> – a used one is crushed and will leak.</td></tr>
+  <tr><td>Bottom end</td><td>Raise the lift, drain the oil, then oil pan (the drain plug comes with it) → ${v6 ? 'oil pickup & windage tray → oil pump' : 'scavenge pickups & windage tray'} → rod caps → pistons come out the top of the bore (heads off) → main caps → crankshaft (flexplate/flywheel and both chains off first).</td></tr>
+  <tr><td>Transmission</td><td>${tr}</td></tr>
+  <tr><td>Torque specs</td><td>Head bolts 3 steps in sequence (ratchet) · main caps & rod caps ratchet only · cam caps ratchet only · pans and covers impact OK.</td></tr>
+  <tr><td>Won't crank / won't fire</td><td>Starter whirs, nothing turns = flexplate or crank out. Clunk and stops = a rod or main cap is off. Spins fast with no compression = head, gasket or piston out. Compression test reads 0 = something open.</td></tr></table>`;
+}
 function openManual() {
   modalKind = 'manual';
   openModal('Service manual – ' + VS.manual, `<div class="man">
@@ -3352,6 +4236,7 @@ function openManual() {
   <li><b>Overheating</b>: is the fan running when hot? Is coolant full? Does the upper hose get hot (thermostat)? Is the water pump OK?</li>
   <li><b>Pulley noise</b>: use the stethoscope on each pulley with the engine running, or remove the belt and spin them by hand.</li>
   <li>After a repair, <b>clear codes</b>, run the engine, and re-scan. A road test runs the catalyst and brake checks.</li></ul>
+  ${teardownHelp()}
   <h3>Trouble codes</h3><table>${dtcList().map(k => `<tr><td><b>${k}</b></td><td>${esc(dtcText(k))}</td></tr>`).join('')}</table>
   <h3>Your progress</h3><p>${G.jobsDone} jobs · ${money(G.earned)} collected. <button class="btn sm dng" id="bWipe">Reset save & start over</button></p>
   </div>`, true);
@@ -3410,6 +4295,7 @@ function roadTest() {
   if (G.engine !== 'running') return fail('Start the engine first.');
   if (G.tools.jump || G.tools.charger) return fail('Remove the jump box / charger first.');
   for (const k of ['fl', 'fr', 'rl', 'rr']) for (const p of ['wheel_', 'caliper_', 'pads_', 'rotor_']) { const id = p + k; if (!inst(id)) return fail(`Not road-legal: the ${nm(id)} is missing!`); if (!tight(id)) return fail(`Tighten the ${nm(id)} first – that's how wheels come off.`); }
+  const dl = drivelineBlock(); if (dl) return fail(`The engine revs but the car won't move – ${dl}.`);
   const ov = $('#road'), log = $('#roadLog'), cv = $('#roadCv'), g = cv.getContext('2d'); ov.classList.add('show'); log.innerHTML = '';
   S.road = true; let t = 0, last = performance.now(), ev = 0;
   const say = (m, c) => { const d = document.createElement('div'); d.textContent = m; if (c) d.style.color = c; log.appendChild(d); log.scrollTop = 1e6; };
@@ -3417,7 +4303,8 @@ function roadTest() {
   const lowL = ['fl', 'rl'].some(k => itm('wheel_' + k).psi < VS.psi - 6), lowR = ['fr', 'rr'].some(k => itm('wheel_' + k).psi < VS.psi - 6);
   const evs = [
     [0.5, () => say('Pulling out of the bay…')],
-    [2, () => sumM() > 0.6 ? say('Engine stumbles and bucks under load. Check-engine light is flashing.', '#ffb4aa') : say('Accelerates smoothly through the gears.', '#9cf0bd')],
+    [2, () => { const tf = transFaultText(); if (tf) { say(tf[0], tf[1]); if (fault('dual_clutch', 'slip')) setDTC('P0811'); } else if (sumM() > 0.6) say('Engine stumbles and bucks under load. Check-engine light is flashing.', '#ffb4aa'); else say('Accelerates smoothly through the gears.', '#9cf0bd'); }],
+    [2.8, () => { if (knockCyl()) say('A deep knock from under the hood gets louder as you accelerate. The oil light flickers at stops.', '#ffb4aa'); if (coolantBurn()) say('Thick white, sweet-smelling smoke pours out of the tailpipe.', '#ffb4aa'); }],
     [3.5, () => { if (lowL || lowR) say(`Steering pulls to the ${lowL ? 'left' : 'right'}.`, '#ffd84d'); if (itm('wheel_fl').nail || itm('wheel_fr').nail || itm('wheel_rl').nail || itm('wheel_rr').nail) say('Faint tick-tick-tick from a tire as it rolls.', '#ffd84d'); }],
     [4.5, () => { if (!chargingOK()) say('Battery light is on and the gauges flicker.', '#ffb4aa'); if ((itm('belt') && (itm('belt').fault === 'glazed')) || fault('tensioner', 'weak')) say('Belt chirps when you punch it.', '#ffd84d'); if (['alternator', 'waterpump', 'idler', 'tensioner', 'ps_pump', 'ac_comp'].some(id => fault(id, 'bearing'))) say('Growling noise from the front of the engine.', '#ffd84d'); }],
     [5.2, () => { if (has('turbo_l')) boostLeak() ? say('Floor it: the boost gauge stalls around 6 psi and there is a loud WHOOSH from behind you. It feels flat.', '#ffb4aa') : say('Floor it: boost snaps past 20 psi – it pulls like a freight train.', '#9cf0bd'); }],
@@ -3510,6 +4397,7 @@ function setXray(on) {
   G.xray = on;
   [M.paint, M.paintDS, M.glass, M.glassRace, M.carbonBody, M.roofW].forEach(m => { if (!m) return; const x0 = m.userData.x0 || (m.userData.x0 = { op: m.opacity, tr: m.transparent, dw: m.depthWrite }); const gl = !!m.userData.glass; m.transparent = on ? true : x0.tr; m.opacity = on ? (gl ? 0.06 : 0.13) : x0.op; m.depthWrite = on ? false : x0.dw; m.needsUpdate = true; });
   CAR.body.forEach(o => { o.userData.xr = true; });
+  (CAR.xrFixed || []).forEach(o => { if (!o.userData.xb) o.userData.xb = o.material; o.material = on ? xrMat(o.userData.xb) : o.userData.xb; });
   xrParts().forEach(paintPart); renderLiftBtns();
 }
 
@@ -3530,6 +4418,7 @@ function focusPart(id) {
 }
 function setLift(up) {
   if (up === G.liftUp) return;
+  if (!up && has('trans') && !inst('trans')) { toast('The transmission is hanging on the jack – raise it back into place before lowering the lift.', 'warn'); AU.tick(); return; }
   if (G.engine === 'running' && up) { toast('Raising a running car – fine for diagnosis, just be careful.'); }
   G.liftUp = up; AU.clunk(true); renderLiftBtns(); saveSoon();
 }
@@ -3656,20 +4545,20 @@ function logic(dt) {
   W.bayLight.position.y = 1.75 + G.liftH;
   // engine motion
   const run = G.engine === 'running', cranking = S.crankState === 'crank';
-  const rps = run || cranking ? G.rpm / 60 * PI * 2 : 0; crankAng += rps * dt;
+  const rps = run || cranking ? Math.min(26, G.rpm / 60 * PI * 2) : 0; crankAng += rps * dt; animEngine(dt, rps);
   CAR.E.position.set(ENG.origin[0] + (run ? (Math.random() - 0.5) * S.shake : 0), ENG.origin[1] + (run ? (Math.random() - 0.5) * S.shake : cranking ? Math.sin(crankAng * 3) * 0.0012 : 0), ENG.origin[2]);
   CAR.E.rotation.z = run ? (Math.random() - 0.5) * S.shake * 2 : cranking ? Math.sin(crankAng * 3) * 0.004 : 0;
   if (rps) { for (const id in OBJ) { const r = OBJ[id]; if (r.g.userData.spin && r.g.visible) r.g.userData.spin.forEach(s => s.o.rotation.z -= rps * s.k * dt); } const bt = OBJ.belt && OBJ.belt.g.userData.beltTex; if (bt) bt.offset.x += rps * 0.085 * dt / 0.045; }
   const fb = OBJ.fan && OBJ.fan.g.userData.fanBlades; if (fb) { fb.userData.w = lerp(fb.userData.w || 0, S.fanOn ? 32 : 0, dt * 1.5); fb.rotation.z += fb.userData.w * dt; }
   // fluids visuals
   const lv = OBJ.degas && OBJ.degas.g.userData.level; if (lv) lv.scale.y = Math.max(0.01, G.fl.coolant / 100);
-  const drainC = inst('radiator') && !inst('petcock') && G.fl.coolant > 0, drainO = (!inst('drain_plug') || !inst('oil_filter')) && G.fl.oil > 0;
+  const drainC = inst('radiator') && !inst('petcock') && G.fl.coolant > 0, drainO = (!inst('drain_plug') || !inst('oil_filter') || (has('oilpan') && !inst('oilpan'))) && G.fl.oil > 0;
   const pan = W.drainPan; pan.visible = drainC || drainO || pan.userData.keep > 0; pan.userData.keep = (drainC || drainO) ? 3 : (pan.userData.keep || 0) - dt;
   if (drainO || drainC) { const src = drainSrc(drainO ? 'drain_plug' : 'petcock'); pan.position.set(src[0], 0.0, src[2]); W.drip.visible = true; W.drip.material = drainO ? M.oilF : M.coolant; const top = src[1] + G.liftH; W.drip.position.set(src[0], top / 2, src[2]); W.drip.scale.set(1, Math.max(0.01, top - 0.02), 1); W.panFluid.visible = true; W.panFluid.material = W.drip.material; } else W.drip.visible = false;
   // steam
   S.steam = run && (G.temp > 244 || G.fl.coolant < 25) ? 1 : Math.max(0, S.steam - dt * 0.3);
   TV.steam.forEach((p, i) => { p.t += dt; if (S.steam > 0 && p.t > 1.6) { p.t = 0; p.m.position.set(VS.steam[0] - 0.3 + Math.random() * 0.6, VS.steam[1], VS.steam[2] - 0.25 + Math.random() * 0.5); p.m.visible = true; p.m.scale.setScalar(0.5); } if (p.m.visible) { p.m.position.y += dt * 0.35; p.m.position.x += (Math.random() - 0.5) * dt * 0.1; p.m.scale.multiplyScalar(1 + dt * 0.9); p.m.material.opacity = Math.max(0, 0.3 - p.t * 0.18); if (p.t > 1.6) p.m.visible = false; } });
-  TV.exh.forEach(p => { p.t += dt; if (p.t > 1.2) { p.t = 0; if (run) { const tp = VS.tips[p.s]; p.m.visible = true; p.m.position.set(...tp); p.m.userData.v = tp[3] || [0, 0, -0.5]; p.m.scale.setScalar(0.6); } else p.m.visible = false; } if (p.m.visible) { const pv = p.m.userData.v || [0, 0, -0.5]; p.m.position.x += pv[0] * dt; p.m.position.z += pv[2] * dt; p.m.position.y += dt * 0.12; p.m.scale.multiplyScalar(1 + dt * 1.2); p.m.material.opacity = Math.max(0, 0.14 * (1 - p.t / 1.2) * (G.temp < 120 ? 1.6 : 1)); } });
+  TV.exh.forEach(p => { p.t += dt; if (p.t > 1.2) { p.t = 0; if (run) { const tp = VS.tips[p.s]; p.m.visible = true; p.m.position.set(...tp); p.m.userData.v = tp[3] || [0, 0, -0.5]; p.m.scale.setScalar(0.6); } else p.m.visible = false; } if (p.m.visible) { const pv = p.m.userData.v || [0, 0, -0.5]; p.m.position.x += pv[0] * dt; p.m.position.z += pv[2] * dt; p.m.position.y += dt * 0.12; p.m.scale.multiplyScalar(1 + dt * 1.2); p.m.material.opacity = Math.max(0, 0.14 * (1 - p.t / 1.2) * (G.temp < 120 ? 1.6 : 1) * (S.whiteSmoke ? 3.2 : 1)); } });
   // lights
   const keyLive = G.key !== 'off' && powered();
   M.tail.emissive.setHex(keyLive ? 0x5a0000 : 0x1a0000); M.bulb.emissive.setHex(run ? 0x8a8676 : 0x000000); if (M.drl) M.drl.emissiveIntensity = run ? 1.6 : 0.15;
@@ -3701,7 +4590,7 @@ async function bootGame() {
   boot('Ready', 100);
   setTimeout(() => $('#boot').classList.add('hide'), 250);
   if (!G.job) setTimeout(openBoard, 600);
-  window.__WB = { THREE, VEH, buildCar, get VS() { return VS; }, liveData, toggleDash, placeDash, run(sec) { for (let t = 0; t < sec; t += 0.05) logic(0.05); }, pause(v) { PAUSED = v; }, render() { controls.update(); renderer.render(scene, camera); }, inv: () => G.inv, G, S, PD, OBJ, actOn, selectTool, removePart, installPart, fasten, toggleSwing, invAction, buy, startJob, makeOffer, deliverCar, view, setLift, camera, controls, renderer, scene, CAR, issueFixed, simUpdate, useConsumable, TPL, focusPart, setXray, roadTest, clearCodes, openShop, openBoard, openManual, openWorkOrder, closeModal, toggle: toggleSwing };
+  window.__WB = { THREE, VEH, buildCar, get VS() { return VS; }, liveData, toggleDash, placeDash, run(sec) { for (let t = 0; t < sec; t += 0.05) logic(0.05); }, pause(v) { PAUSED = v; }, render() { controls.update(); renderer.render(scene, camera); }, inv: () => G.inv, G, S, PD, OBJ, actOn, selectTool, removePart, installPart, fasten, toggleSwing, invAction, buy, startJob, makeOffer, deliverCar, view, setLift, camera, controls, renderer, scene, CAR, issueFixed, simUpdate, useConsumable, TPL, focusPart, setXray, roadTest, clearCodes, openShop, openBoard, openManual, openWorkOrder, closeModal, toggle: toggleSwing, syncAll: syncAllObjects, EI, M, SKX: k => SK[k], off(...ids) { ids.forEach(id => { const q = G.slots[id]; if (q) q.installed = false; }); syncAllObjects(); } };
   requestAnimationFrame(tick);
 }
 bootGame().catch(e => { console.error(e); boot('Something went wrong: ' + e.message, 100); });
