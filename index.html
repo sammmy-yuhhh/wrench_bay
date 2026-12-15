@@ -610,29 +610,39 @@ function buildGarage() {
 
 // ---------- car body (procedural muscle coupe, no badges) ----------
 const CAR = { C: null, E: null, body: [], lights: {}, wheelWells: [] };
+// hood surface + opening outline shared by the body and the hood panel (so they meet with an even gap)
+function mHoodY(x, z) { const u = x / 1.58, v = clamp((z - 0.66) / 1.49, 0, 1); return 0.975 - v * 0.115 + 0.022 * Math.pow(Math.cos(u * PI), 2) * Math.sin(Math.min(1, v * 1.1) * PI) - 0.018 * Math.pow(Math.abs(2 * u), 6); }
+const mOpenFront = x => 2.12 - 0.04 * Math.pow(Math.min(1, Math.abs(x) / 0.8), 4);
+// draws a dark panel gap line
+function gapLine(B, pts) { const o = tube(B, pts, 0.0058, M.seam || (M.seam = std({ color: 0x050505, roughness: 0.9 })), Math.max(12, pts.length * 2), 5); o.castShadow = false; return o; }
 function buildBody(C) {
   const B = new THREE.Group(); C.add(B); CAR.bodyG = B;
   const tag = (o, n) => { o.userData.fixed = n; CAR.body.push(o); return o; };
   // ---- lofted body shell ----
   const R = 0.42, arch = z => { let y = 0; [1.36, -1.36].forEach(c => { const d = z - c; if (Math.abs(d) < R) y = Math.max(y, 0.345 + Math.sqrt(R * R - d * d)); }); return y; };
   const hwF = z => { let h = 0.925; if (z > 1.95) h -= Math.pow((z - 1.95) / 0.41, 2.2) * 0.16; if (z < -2.15) h -= Math.pow((-2.15 - z) / 0.32, 2.2) * 0.1; return h + 0.014 * Math.exp(-Math.pow((z + 1.36) / 0.45, 2)) + 0.006 * Math.exp(-Math.pow((z - 1.36) / 0.4, 2)); };
-  const hoodEdge = z => 0.975 - (z - 0.66) / 1.49 * 0.115 - 0.022;
-  const shF = z => { let y; if (z >= 0.62) y = hoodEdge(Math.min(z, 2.15)) + 0.004; else if (z >= -1.86) y = 0.957 + (0.62 - z) / 2.48 * 0.028; else y = 0.985 + Math.min(1, (-1.86 - z) / 0.4) * 0.03; if (z > 2.18) y -= Math.pow((z - 2.18) / 0.18, 2) * 0.075; if (z < -2.36) y -= Math.pow((-2.36 - z) / 0.11, 2) * 0.05; return y; };
-  const ixF = z => z > 2.16 ? 0 : z > 2.1 ? lerp(0.8, 0, (z - 2.1) / 0.06) : z > 0.7 ? 0.8 : z > 0.55 ? lerp(0.735, 0.8, (z - 0.55) / 0.15) : z > -1.8 ? 0.735 : z > -1.9 ? lerp(0, 0.735, (z + 1.9) / 0.1) : 0;
+  const drop = z => z > 2.18 ? Math.pow((z - 2.18) / 0.18, 2) * 0.075 : 0;
+  const shF = z => { let y; if (z >= 0.55) y = mHoodY(0.8, clamp(z, 0.66, 2.112)) + 0.002; else if (z >= -1.86) y = 0.9577 + (0.55 - z) / 2.41 * 0.0273; else y = 0.985 + Math.min(1, (-1.86 - z) / 0.4) * 0.03; if (z > 2.18) y -= Math.pow((z - 2.18) / 0.18, 2) * 0.075; if (z < -2.36) y -= Math.pow((-2.36 - z) / 0.11, 2) * 0.05; return y; };
+  const ixF = z => z >= 2.12 ? 0 : z > 2.08 ? 0.8 * Math.pow((2.12 - z) / 0.04, 0.25) : z > 0.64 ? 0.8 : z > 0.55 ? lerp(0.735, 0.8, (z - 0.55) / 0.09) : z > -1.875 ? 0.735 : z > -1.885 ? lerp(0, 0.735, (z + 1.885) / 0.01) : 0;
   const silF = z => 0.225 + (z > 2.12 ? Math.pow((z - 2.12) / 0.24, 1.6) * 0.17 : 0) + (z < -2.2 ? Math.pow((-2.2 - z) / 0.27, 1.5) * 0.1 : 0);
-  const zs = []; for (let z = -2.47; z <= 2.3601; z += 0.02) zs.push(+z.toFixed(4)); [0.55, 0.7, 2.1, 2.16, -1.8, -1.9].forEach(z => zs.push(z)); zs.sort((a, b) => a - b);
+  const zs = []; for (let z = -2.47; z <= 2.3601; z += 0.02) zs.push(+z.toFixed(4)); [0.55, 0.64, 0.664, 2.1199, -1.875, -1.885, -1.88].forEach(z => zs.push(z)); for (let z = 2.08; z < 2.12; z += 0.004) zs.push(+z.toFixed(4)); uzs(zs);
   // body cross-section: rocker, sill crease, full lower door, sharp shoulder crease, fender top
   const prof = z => {
-    const hw = hwF(z), sh = shF(z), a = arch(z), yb = Math.max(silF(z), a), ix = ixF(z), top = ix === 0 ? sh + 0.012 : sh;
+    const hw = hwF(z), sh = shF(z), a = arch(z), yb = Math.max(silF(z), a), ix = ixF(z), hz = z >= 0.55, zc = clamp(z, 0.66, 2.112), dr = hz ? drop(z) : 0;
+    const rr = clamp((-1.885 - z) / 0.15, 0, 1), midX = Math.max(ix + 0.02, hw - 0.06);
+    const edge = hz ? mHoodY(ix, zc) + 0.002 - dr : ix === 0 ? sh + 0.012 * rr : sh;
+    const midY = hz && midX <= 0.8 ? mHoodY(midX, zc) + 0.003 - dr : sh + 0.004 * (ix === 0 && !hz ? rr : 1);
+    const inner = [1, 2, 3].map(k => { const x = lerp(midX, ix, k / 4); return [x, hz && x <= 0.8 ? mHoodY(x, zc) + 0.002 - dr : lerp(midY, edge, k / 4)]; });
     const fl = a > 0 ? 0.016 : 0, span = Math.max(0.05, sh - yb);
     const y1 = yb + Math.min(0.03, span * 0.05), y2 = yb + Math.min(0.06, span * 0.1);
     const yR = Math.max(yb + span * 0.14, y2 + 0.004), ym = yb + span * 0.62, yc = yb + span * 0.88;
-    return [[hw - 0.13, yb + 0.01], [hw - 0.05, yb], [hw - 0.004 + fl, y1], [hw + 0.006 + fl * 0.6, y2], [hw - 0.006, yR], [hw + 0.004, ym],
-      [hw + 0.016, yc - span * 0.04], [hw + 0.021, yc], [hw + 0.012, yc + span * 0.012], [hw - 0.014, sh], [Math.max(ix + 0.02, hw - 0.06), top + 0.004], [ix, top]];
+    const P = [[hw - 0.13, yb + 0.01], [hw - 0.05, yb], [hw - 0.004 + fl, y1], [hw + 0.006 + fl * 0.6, y2], [hw - 0.006, yR], [hw + 0.004, ym],
+      [hw + 0.016, yc - span * 0.04], [hw + 0.021, yc], [hw + 0.012, yc + span * 0.012], [hw - 0.014, sh], [midX, midY], ...inner, [ix, edge]]; P.lip = [[ix, edge], [ix, edge - 0.04]]; return P;
   };
-  const loft = (zl, pf, m) => { const st = zl.map(z => ({ z, p: pf(z) })), n = st[0].p.length, pos = [], idx = []; st.forEach(s => s.p.forEach(q => pos.push(q[0], q[1], s.z))); for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const out = []; [1, -1].forEach(sx => { const o = mk(g, m, null, null, B); o.scale.x = sx; out.push(o); }); return out; };
+  const loft = (zl, pf, m) => { zl = uzs(zl.slice()); const st = zl.map(z => ({ z, p: pf(z) })), n = st[0].p.length, pos = [], idx = []; st.forEach(s => s.p.forEach(q => pos.push(q[0], q[1], s.z))); for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const out = []; [1, -1].forEach(sx => { const o = mk(g, m, null, null, B); o.scale.x = sx; out.push(o); }); return out; };
   M.paintDS = M.paintDS || (() => { const m = M.paint.clone(); m.side = THREE.DoubleSide; m.userData.body = true; return m; })();
   loft(zs, prof, M.paintDS).forEach(o => tag(o, 'Body'));
+  loft(zs, z => prof(z).lip, M.paintDS).forEach(o => tag(o, 'Body')); // inner lip of the hood / window openings (own normals)
   const NOSE = { z0: 2.36, d: 0.045, cy: 0.58, k: 0.34 }, TAIL = { z0: -2.47, d: -0.04, cy: 0.66, k: 0.28 };
   const dome = (E, t) => { const p = prof(E.z0), f = 1 - Math.pow(t, 2) * E.k; return p.map(([x, y]) => [x * f, E.cy + (y - E.cy) * f]); };
   const endZ = (E, t) => E.z0 + E.d * Math.sin(t * PI / 2);
@@ -644,11 +654,12 @@ function buildBody(C) {
   const seamAtZ = (z, i0, i1) => prof(z).slice(i0, i1 + 1).map(([x, y]) => [x + 0.0025, y, z]);
   const seamAlong = (z0, z1, i, dy = 0) => { const out = []; for (let k = 0; k <= 24; k++) { const z = lerp(z0, z1, k / 24), p = prof(z)[i]; out.push([p[0] + 0.003, p[1] + dy, z]); } return out; };
   // greenhouse
-  const beltY = z => shF(Math.max(-1.86, Math.min(0.6, z))) + 0.003;
+  const beltY = z => shF(clamp(z, -1.88, 0.6));
   const roofY = z => { const yb = beltY(z); if (z > -0.12) { const t = clamp((0.6 - z) / 0.72, 0, 1); return yb + (1.385 - yb) * Math.pow(t, 0.85); } if (z > -0.95) return 1.385 + 0.006 * Math.sin((z + 0.12) / 0.83 * PI); const t = clamp((-0.95 - z) / 0.93, 0, 1); return 1.385 - (1.385 - yb) * Math.pow(t, 1.2); };
   const gzs = []; for (let z = 0.6; z >= -1.881; z -= 0.02) gzs.push(+z.toFixed(4)); gzs.reverse();
-  const gp = z => { const yb = beltY(z), yr = roofY(z), bw = 0.735, rw = 0.6; return [[bw, yb], [bw - 0.035, yb + (yr - yb) * 0.4], [rw + 0.04, yr - 0.035], [rw, yr - 0.005], [rw * 0.55, yr + 0.022], [0, yr + 0.028]]; };
-  [-0.1, -1.0, -0.86, -1.25].forEach(z => gzs.push(z)); gzs.sort((a, b) => a - b);
+  // window/roof cross-section; offsets scale with the opening height so the surface never folds where the roof meets the belt
+  const gp = z => { const yb = beltY(z), yr = roofY(z), d = Math.max(0, yr - yb), k = clamp(d / 0.14, 0, 1), bw = 0.735, rw = 0.6; return [[bw, yb], [bw - 0.035 * k, yb + d * 0.4], [lerp(bw, rw + 0.04, k), yb + d * 0.84], [lerp(bw, rw, k), yb + d * 0.975], [rw * 0.55, yb + d + 0.022 * k], [0, yb + d + 0.028 * k]]; };
+  [-0.1, -1.0, -0.86, -1.25].forEach(z => gzs.push(z)); uzs(gzs);
   // side band (belt -> roof edge) sampled by arc length so glass and paint can share one surface
   const band = (z, t0, t1, n = 6) => { const p = gp(z).slice(0, 4), L = [0]; for (let i = 1; i < 4; i++) L.push(L[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); const out = []; for (let k = 0; k <= n; k++) { const d = lerp(t0, t1, k / n) * L[3]; let j = 0; while (j < 2 && d > L[j + 1]) j++; const f = (d - L[j]) / Math.max(1e-6, L[j + 1] - L[j]); out.push([lerp(p[j][0], p[j + 1][0], f), lerp(p[j][1], p[j + 1][1], f)]); } return out; };
   const tg = z => clamp((-0.86 - z) / 0.39, 0, 1); // quarter-window rear edge rises toward the back
@@ -663,7 +674,7 @@ function buildBody(C) {
     const ap = gzs.filter(z => z >= -0.14).map(z => { const p = gp(z)[3]; return [s * (p[0] + 0.012), p[1], z]; }); tag(tube(B, ap, 0.024, 'paint', 24, 8), 'A-pillar');
     const zb = -0.8, pb = gp(zb); tag(cylAlong(B, 0.022, 0.022, [s * (pb[0][0] - 0.008), pb[0][1], zb], [s * (pb[3][0] + 0.018), pb[3][1] - 0.008, zb], M.trim, 6), 'B-pillar');
     // window trim: belt molding + roof rail
-    tube(B, gzs.filter(z => z <= 0.56 && z >= -1.2).map(z => { const p = gp(z)[0]; return [s * (p[0] + 0.004), p[1] + 0.004, z]; }), 0.006, M.trim, 40, 6);
+    tube(B, gzs.filter(z => z <= 0.56 && z >= -0.86).map(z => { const p = gp(z)[0]; return [s * (p[0] + 0.004), p[1] + 0.004, z]; }), 0.006, M.trim, 40, 6);
     tube(B, gzs.filter(z => z <= -0.1 && z >= -1.22).map(z => { const p = gp(z)[3]; return [s * (p[0] + 0.006), p[1] - 0.002, z]; }), 0.005, M.trim, 40, 6);
     tube(B, gzs.filter(z => z <= -0.86 && z >= -1.25).map(z => { const p = band(z, tg(z), tg(z), 1)[0]; return [s * (p[0] + 0.004), p[1], z]; }), 0.005, M.trim, 24, 6);
     // panel gaps: doors, door bottom, front bumper join, rear bumper join
@@ -701,10 +712,14 @@ function buildBody(C) {
   const bar = rbox(B, 0.58, 0.018, 0.022, 0.008, 'tail', [0, 0.868, -2.512]); CAR.lights.tbar = bar;
   rbox(B, 0.3, 0.02, 0.02, 0.008, 'tail', [0, 1.05, -2.33]);
   rbox(B, 0.045, 0.05, 0.13, 0.02, M.trim, [0, roofY(-1.0) + 0.04, -1.0]);
-  tag(rbox(B, 1.55, 0.06, 0.13, 0.02, M.trim, [0, 0.955, 0.62]), 'Cowl panel');
+  tag(rbox(B, 1.5, 0.06, 0.1, 0.02, M.trim, [0, 0.955, 0.605]), 'Cowl panel');
+  // hood panel gaps and the rear-window lower molding
+  [1, -1].forEach(s => gapLine(B, Array.from({ length: 41 }, (_, i) => { const z = lerp(0.664, mOpenFront(0.794) - 0.004, i / 40); return [s * 0.794, mHoodY(0.794, z) - 0.005, z]; })));
+  gapLine(B, Array.from({ length: 41 }, (_, i) => { const x = lerp(-0.794, 0.794, i / 40); return [x, mHoodY(x, 2.112) - 0.005, mOpenFront(x) - 0.004]; }));
+  tag(cylX(B, 0.006, 1.47, M.trim, [0, shF(-1.88) + 0.004, -1.879], 8), 'Rear window molding');
   tag(rbox(B, 1.0, 0.07, 0.05, 0.02, 'paint', [0, 1.035, -2.36]), 'Rear spoiler lip');
   // trunk lid seams
-  const deck = z => shF(z) + 0.014;
+  const deck = z => shF(z) + 0.012 * clamp((-1.885 - z) / 0.15, 0, 1) + 0.0035;
   seam([[-0.62, deck(-1.95), -1.95], [0, deck(-1.95) + 0.003, -1.95], [0.62, deck(-1.95), -1.95]], 1);
   [1, -1].forEach(s => seam([[0.62, deck(-1.95), -1.95], [0.62, deck(-2.2), -2.2], [0.62, deck(-2.4) - 0.004, -2.4], [0.62, 0.9, -2.474]], s));
   // grille, chin intake, splitter, rear diffuser, plate
@@ -726,7 +741,7 @@ function buildBody(C) {
   rbox(B, 1.3, 0.18, 0.4, 0.05, 'seat', [0, 0.605, -1.3]); rbox(B, 1.3, 0.42, 0.12, 0.05, 'seat', [0, 0.86, -1.5], [-0.25, 0, 0]);
   // ---- engine bay structure ----
   [1, -1].forEach(s => {
-    tag(extrudeX(B, [[0.61, 0.42], [0.61, 0.86], [2.05, 0.86], [2.05, 0.42], [1.794, 0.42], ...arcPts(1.36, 0.345, 0.44, 9.8, 170.2, 28), [0.926, 0.42]], 0.05, 'bay', 0, s * 0.74), 'Inner fender apron');
+    tag(extrudeX(B, [[0.61, 0.42], ...Array.from({ length: 13 }, (_, i) => { const z = lerp(0.61, 2.05, i / 12); return [z, Math.min(0.86, mHoodY(0.77, z) - 0.03)]; }), [2.05, 0.42], [1.794, 0.42], ...arcPts(1.36, 0.345, 0.44, 9.8, 170.2, 28), [0.926, 0.42]], 0.05, 'bay', 0, s * 0.74), 'Inner fender apron');
     // strut tower
     tag(cyl(B, 0.085, 0.11, 0.3, 'bay', [s * 0.63, 0.7, 1.36], null, 24), 'Strut tower');
     cyl(B, 0.07, 0.07, 0.025, 'blackM', [s * 0.63, 0.86, 1.36], null, 24);
@@ -772,17 +787,8 @@ function buildBody(C) {
 
 // hood (swing part geometry)
 function hoodGeometry() {
-  const nx = 26, nz = 26, Wd = 1.58, z0 = 0.66, z1 = 2.15, pv = [0, 0.975, 0.66];
-  const pos = [], idx = [], uv = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const u = i / nx - 0.5, v = j / nz, x = u * Wd;
-    let z = z0 + v * (z1 - z0) - 0.07 * Math.pow(Math.abs(2 * u), 4) * Math.pow(v, 6);
-    let y = 0.975 - v * 0.115 + 0.022 * Math.pow(Math.cos(u * PI), 2) * Math.sin(Math.min(1, v * 1.1) * PI) - 0.018 * Math.pow(Math.abs(2 * u), 6);
-    pos.push(x - pv[0], y - pv[1], z - pv[2]); uv.push(i / nx, j / nz);
-  }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  return g;
+  const pv = [0, mHoodY(0, 0.664), 0.664];
+  return panelGeo(28, 32, -0.788, 0.788, 0.664, 2.112, (x, z) => mHoodY(x, z) + 0.001, pv, (x, z, u, v) => lerp(0.664, mOpenFront(x) - 0.008, v));
 }
 
 // ---------- 4.0L SOHC V6 layout + fixed castings ----------
@@ -980,10 +986,10 @@ const spinT = (g, o, k) => { (g.userData.spin = g.userData.spin || []).push({ o,
 
 function defineParts() {
   // ===== BODY =====
-  part('hood', { n: 'Hood', sys: 'Body', par: 'C', p: [0, 0.975, 0.66], tool: 'hand', swing: { p: [0, 0, 0], r: [-1.32, 0, 0] }, openLabel: ['Closed', 'Open'],
+  part('hood', { n: 'Hood', sys: 'Body', par: 'C', p: [0, mHoodY(0, 0.664), 0.664], tool: 'hand', swing: { p: [0, 0, 0], r: [-1.32, 0, 0] }, openLabel: ['Closed', 'Open'],
     build(g) {
       M.paintDS = M.paintDS || (() => { const m = M.paint.clone(); m.side = THREE.DoubleSide; m.userData.body = true; return m; })();
-      const hg = hoodGeometry(); mk(hg, M.paintDS, null, null, g);
+      const hg = hoodGeometry(); mk(hg, M.paintDS, null, null, g); lidHem(g, 0.788, 0.664, x => mOpenFront(x) - 0.008, (x, z) => mHoodY(x, z) + 0.001, [0, mHoodY(0, 0.664), 0.664], M.paintDS);
       const pad = mk(hg.clone(), 'darkP', [0, -0.012, 0.02], null, g); pad.scale.set(0.86, 1, 0.86); pad.material = M.padIns || (M.padIns = std({ color: 0x2a2b2d, roughness: 0.95, side: THREE.DoubleSide }));
     } });
 
@@ -1230,14 +1236,65 @@ function contactShadow(w, l, zc) {
   ao.receiveShadow = false; CAR.ao = ao; return ao;
 }
 // lofted body side (mirrored) – shared by the newer bodies
-function loftM(B, zl, pf, m) { const st = zl.map(z => ({ z, p: pf(z) })), n = st[0].p.length, pos = [], idx = []; st.forEach(s => s.p.forEach(q => pos.push(q[0], q[1], s.z))); for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const out = []; [1, -1].forEach(sx => { const o = mk(g, m, null, null, B); o.scale.x = sx; out.push(o); }); return out; }
+// sort station lists and drop duplicates (a repeated station makes zero-width faces and a shading crease)
+function uzs(a) { a.sort((p, q) => p - q); for (let i = a.length - 1; i > 0; i--) if (a[i] - a[i - 1] < 2e-5) a.splice(i, 1); return a; }
+function loftM(B, zl, pf, m) { zl = uzs(zl.slice()); const st = zl.map(z => ({ z, p: pf(z) })), n = st[0].p.length, pos = [], idx = []; st.forEach(s => s.p.forEach(q => pos.push(q[0], q[1], s.z))); for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const out = []; [1, -1].forEach(sx => { const o = mk(g, m, null, null, B); o.scale.x = sx; out.push(o); }); return out; }
 function capM(B, pts, z, m) { const loop = [...pts.map(q => new THREE.Vector2(q[0], q[1])), ...pts.slice().reverse().map(q => new THREE.Vector2(-q[0], q[1]))]; const g = new THREE.ShapeGeometry(new THREE.Shape(loop)); g.translate(0, 0, z); return mk(g, m, null, null, B); }
+// sample a lofted body's surface from its cross-section profile (top: from index i0 inward; side: by height)
+function profTopY(prof, x, z, i0 = 8) { const t = prof(z).slice(i0); for (let i = 0; i < t.length - 1; i++) { const a = t[i], b = t[i + 1]; if (x <= a[0] + 1e-9 && x >= b[0] - 1e-9) return lerp(a[1], b[1], (a[0] - x) / Math.max(1e-6, a[0] - b[0])); } return x > t[0][0] ? t[0][1] : t[t.length - 1][1]; }
+function profSideX(prof, y, z, i0 = 1, i1 = 8) { const t = prof(z).slice(i0, i1 + 1); for (let i = 0; i < t.length - 1; i++) { const a = t[i], b = t[i + 1]; if (y >= a[1] && y <= b[1]) return lerp(a[0], b[0], (y - a[1]) / Math.max(1e-6, b[1] - a[1])); } return t[t.length - 1][0]; }
+// a strip of short units laid along a path on the top surface, each tilted to the local surface
+function surfaceStrip(par, prof, s, path, n, build, i0 = 8) {
+  const e = 0.004, Y = (x, z) => profTopY(prof, x, z, i0), out = [];
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2, P = t => { const x = lerp(path[0][0], path[1][0], t), z = lerp(path[0][1], path[1][1], t); return V(x, Y(x, z), z); };
+    const a = P(t0), b = P(t1), c = P(tm), dx = (Y(c.x + e, c.z) - Y(c.x - e, c.z)) / (2 * e), dz = (Y(c.x, c.z + e) - Y(c.x, c.z - e)) / (2 * e);
+    const n0 = V(-dx, 1, -dz).normalize(), d = b.clone().sub(a), len = d.length(); d.normalize(); const X = d.sub(n0.clone().multiplyScalar(d.dot(n0))).normalize(), Z = X.clone().cross(n0);
+    const g = new THREE.Group(); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, n0, Z)); g.position.copy(c); if (s < 0) { g.position.x *= -1; const q = g.quaternion; g.quaternion.set(q.x, -q.y, -q.z, q.w); }
+    par.add(g); out.push(build(g, len, i)); }
+  return out;
+}
+// a continuous raised strip that follows the top surface along a path (lights, trim); w may taper [w0,w1]
+function surfaceRibbon(par, prof, s, path, w, h, m, off = 0, n = 24, i0 = 8) {
+  const e = 0.004, Y = (x, z) => profTopY(prof, x, z, i0), pos = [], idx = [], W = Array.isArray(w) ? w : [w, w];
+  const at = t => { const x = lerp(path[0][0], path[1][0], t), z = lerp(path[0][1], path[1][1], t); return V(x, Y(x, z), z); };
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, c = at(t), dx = (Y(c.x + e, c.z) - Y(c.x - e, c.z)) / (2 * e), dz = (Y(c.x, c.z + e) - Y(c.x, c.z - e)) / (2 * e);
+    const nn = V(-dx, 1, -dz).normalize(), d = at(Math.min(1, t + 0.01)).sub(at(Math.max(0, t - 0.01))).normalize(), sd = d.clone().cross(nn).normalize(), hw = lerp(W[0], W[1], t) / 2;
+    for (const [a, b] of [[-hw, -0.006], [-hw, h], [hw, h], [hw, -0.006]]) { const p = c.clone().addScaledVector(sd, a + off).addScaledVector(nn, b); pos.push(s * p.x, p.y, p.z); }
+  }
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const a = i * 4 + k, b = a + 1, c = a + 4, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const L = n * 4; idx.push(0, 1, 2, 0, 2, 3, L, L + 2, L + 1, L, L + 3, L + 2);
+  if (s < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const mat = typeof m === 'string' ? M[m] : m; return mk(g, mat.side === THREE.DoubleSide ? mat : (mat.userData.ds = mat.userData.ds || (() => { const q = mat.clone(); q.side = THREE.DoubleSide; return q; })()), null, null, par, false);
+}
+// a thin patch that follows the body side (for flush intakes / vents)
+function sidePatch(par, prof, s, y0, y1, z0, z1, m, off = 0.003, i0 = 1, i1 = 8) {
+  const nx = 6, nz = 12, pos = [], idx = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const y = lerp(y0, y1, i / nx), z = lerp(z0, z1, j / nz); pos.push(s * (profSideX(prof, y, z, i0, i1) + off), y, z); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; s > 0 ? idx.push(a, b, c, b, d, c) : idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return mk(g, m, null, null, par);
+}
 // a curved panel (hood / lid) from a height function over a rectangle; pivot subtracted
 function panelGeo(nx, nz, x0, x1, z0, z1, yf, pv, zf) {
   const pos = [], idx = [], uv = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = j / nz, x = lerp(x0, x1, u), z = zf ? zf(x, lerp(z0, z1, v), u, v) : lerp(z0, z1, v); pos.push(x - pv[0], yf(x, z, u, v) - pv[1], z - pv[2]); uv.push(u, v); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// turned-down edge around a lid (hood / trunk / engine cover) so you can't see under its edge through the panel gap
+function lidHem(g, half, z0, frontZ, Y, pv, m, depth = 0.024) {
+  const loop = [], n = 24;
+  for (let i = 0; i <= n; i++) { const z = lerp(z0, frontZ(-half), i / n); loop.push([-half, z, -1, 0]); }
+  for (let i = 1; i <= n; i++) { const x = lerp(-half, half, i / n); loop.push([x, frontZ(x), 0, 1]); }
+  for (let i = 1; i <= n; i++) { const z = lerp(frontZ(half), z0, i / n); loop.push([half, z, 1, 0]); }
+  for (let i = 1; i <= n; i++) { const x = lerp(half, -half, i / n); loop.push([x, z0, 0, -1]); }
+  const dirZ = Math.sign(frontZ(0) - z0) || 1, pos = [], idx = [];
+  loop.forEach(([x, z, nx, nz]) => { const y = Y(x, z) - pv[1]; pos.push(x - pv[0], y, z - pv[2], x - pv[0] - nx * 0.005, y - depth, z - pv[2] - nz * 0.005 * dirZ); });
+  for (let i = 0; i < loop.length - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  return mk(geo, m, null, null, g);
 }
 function paintDS() { return M.paintDS || (M.paintDS = (() => { const m = M.paint.clone(); m.side = THREE.DoubleSide; m.userData.body = true; return m; })()); }
 
@@ -1321,7 +1378,7 @@ function kitAir(L) {
   const req = ['airbox_lid', 'airfilter', ...(L.maf ? ['maf'] : ['intake_tube'])];
   part('airbox', { n: 'Air filter box (lower)', sku: 'airbox', sys: 'Fuel & air', par: 'C', p, bay: L.bay, req, dir: [0, 1, 0],
     bolts: [[w / 2 - 0.02, -h / 2 + 0.005, d / 2 - 0.02, 0, 1, 0], [w / 2 - 0.02, -h / 2 + 0.005, -d / 2 + 0.02, 0, 1, 0], [-w / 2 + 0.02, -h / 2 + 0.005, d / 2 - 0.02, 0, 1, 0]],
-    build(g) { rbox(g, w, h, d, 0.02, L.boxM || 'blackP', [0, 0, 0]); if (L.outlet) cylAlong(g, 0.045, 0.045, L.outlet[0], L.outlet[1], L.boxM || 'blackP', 20); } });
+    build(g) { rbox(g, w, h, d, 0.02, L.boxM || 'blackP', [0, 0, 0]); if (L.outlet) { const loc = q => [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; cylAlong(g, 0.045, 0.045, loc(L.outlet[0]), loc(L.outlet[1]), L.boxM || 'blackP', 20); } } });
   if (L.maf) part('maf', { n: 'Mass air flow (MAF) sensor', sku: 'maf', sys: 'Fuel & air', par: 'C', p: L.maf.p, q: L.maf.q, bay: L.bay, tool: 'ratchet', req: ['intake_tube'], dir: [0, 1, 0], meter: 'maf',
     bolts: [[0.012, 0.075, 0, 0, 1, 0, 0.6], [-0.012, 0.075, 0, 0, 1, 0, 0.6]],
     build(g) { cylX(g, 0.046, 0.07, 'blackP', [0, 0, 0], 24); rbox(g, 0.04, 0.03, 0.045, 0.006, 'darkP', [0, 0.055, 0]); rbox(g, 0.02, 0.02, 0.03, 0.004, 'blackP', [0, 0.07, 0.03]); } });
@@ -1519,10 +1576,12 @@ function buildV8Tank(C, K) {
 }
 
 // ---------- GT3 race car: original wide-body race coupe, front-mid 5.4L DOHC V8, rear transaxle ----------
+function gHoodY(x, z) { const v = clamp((z - 0.58) / 1.44, 0, 1); let y = 0.9 - v * 0.115 - 0.02 * Math.pow(Math.abs(x) / 0.62, 4); if (Math.abs(x) < 0.5) y += 0.055 * Math.pow(Math.cos(x / 0.5 * PI / 2), 2) * Math.sin(clamp((z - 0.58) / 1.15, 0, 1) * PI); return y; }
+const gOpenFront = x => 2.02 - 0.035 * Math.pow(Math.min(1, Math.abs(x) / 0.63), 4);
 const ENG_GT3 = makeV8({ maker: 'ford', origin: [0, 0.36, 0.98], firing: [1, 5, 4, 8, 6, 3, 7, 2],
   pul: { crank: [0, 0, 0.09, 1], alt: [-0.34, 0.02, 0.04, 1], idler: [-0.17, 0.3, 0.035, 1], wp: [0, 0.22, 0.065, -1], idl2: [0.2, 0.3, 0.035, 1], ten: [0.13, 0.09, 0.034, -1] },
   order: ['crank', 'alt', 'idler', 'wp', 'idl2', 'ten'] });
-function extraMats() { if (!M.glassRace) { M.glassRace = M.glass.clone(); M.glassRace.opacity = 0.3; M.glassRace.userData = { body: true, glass: true }; } if (!M.carbonBody) { M.carbonBody = carbonMat0().clone(); M.carbonBody.userData = { body: true }; } M.darkRim = M.darkRim || std({ color: 0x2a2c30, metalness: 0.75, roughness: 0.38 }); M.cage = M.cage || std({ color: 0x8f949b, metalness: 0.6, roughness: 0.45 }); M.ceramicRotor = M.ceramicRotor || std({ color: 0x55585c, metalness: 0.2, roughness: 0.75 }); M.gold = M.gold || std({ color: 0xc89b3c, metalness: 0.85, roughness: 0.3 }); M.yellowCal = M.yellowCal || std({ color: 0xf2c20f, roughness: 0.35, metalness: 0.2 }); }
+function extraMats() { if (!M.glassRace) { M.glassRace = M.glass.clone(); M.glassRace.opacity = 0.5; M.glassRace.userData = { body: true, glass: true }; } if (!M.carbonBody) { M.carbonBody = carbonMat0().clone(); M.carbonBody.userData = { body: true }; } M.darkRim = M.darkRim || std({ color: 0x2a2c30, metalness: 0.75, roughness: 0.38 }); M.cage = M.cage || std({ color: 0x8f949b, metalness: 0.6, roughness: 0.45 }); M.ceramicRotor = M.ceramicRotor || std({ color: 0x55585c, metalness: 0.2, roughness: 0.75 }); M.gold = M.gold || std({ color: 0xc89b3c, metalness: 0.85, roughness: 0.3 }); M.yellowCal = M.yellowCal || std({ color: 0xf2c20f, roughness: 0.35, metalness: 0.2 }); }
 function carbonMat() { extraMats(); return carbonMat0(); }
 function carbonMat0() {
   return M.carbon || (M.carbon = std({ color: 0x9aa0a8, roughness: 0.32, metalness: 0.25, map: canvasTex(64, 64, (g, w, h) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = (x + y) % 2 ? 34 : 22; g.fillStyle = `rgb(${v},${v},${v + 3})`; g.fillRect(x * 8, y * 8, 8, 8); g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x * 8, y * 8, (x + y) % 2 ? 8 : 2, (x + y) % 2 ? 2 : 8); } }, { repeat: [10, 10] }) }));
@@ -1535,24 +1594,29 @@ function buildBodyGT3(C) {
   const hwF = z => { let h = 0.9 + 0.11 * ex(z, 1.36, 0.6) + 0.12 * ex(z, -1.36, 0.62); if (z > 1.95) h -= Math.pow((z - 1.95) / 0.43, 2.2) * 0.2; if (z < -2.0) h -= Math.pow((-2.0 - z) / 0.42, 2) * 0.1; return h; };
   const archF = z => { let y = 0; [[1.36, 0.34, 0.4], [-1.36, 0.355, 0.415]].forEach(([c, ty, R]) => { const d = z - c; if (Math.abs(d) < R) y = Math.max(y, ty + Math.sqrt(R * R - d * d)); }); return y; };
   const silF = z => 0.13 + (z > 2.0 ? Math.pow((z - 2.0) / 0.38, 1.6) * 0.12 : 0) + (z < -2.0 ? Math.pow((-2.0 - z) / 0.42, 1.5) * 0.17 : 0);
-  const hoodY = (x, z) => { const v = clamp((z - 0.58) / 1.44, 0, 1); let y = 0.9 - v * 0.115 - 0.02 * Math.pow(Math.abs(x) / 0.62, 4); if (Math.abs(x) < 0.5) y += 0.055 * Math.pow(Math.cos(x / 0.5 * PI / 2), 2) * Math.sin(clamp((z - 0.58) / 1.15, 0, 1) * PI); return y; };
-  const shF = z => { let y; if (z >= 0.58) y = hoodY(0.62, Math.min(z, 2.02)) + 0.006 + 0.075 * ex(z, 1.36, 0.42); else if (z >= -1.85) y = 0.905 + (0.58 - z) / 2.43 * 0.05 + 0.05 * ex(z, -1.36, 0.5); else y = 0.965 + Math.min(1, (-1.85 - z) / 0.3) * 0.015; if (z > 2.1) y -= Math.pow((z - 2.1) / 0.26, 2) * 0.12; if (z < -2.3) y -= Math.pow((-2.3 - z) / 0.12, 2) * 0.06; return y; };
-  const ixF = z => z > 2.05 ? 0 : z > 2.0 ? lerp(0.63, 0, (z - 2.0) / 0.05) : z > 0.62 ? 0.63 : z > 0.52 ? lerp(0.74, 0.63, (z - 0.52) / 0.1) : z > -1.8 ? 0.74 : z > -1.9 ? lerp(0, 0.74, (z + 1.9) / 0.1) : 0;
-  const zs = []; for (let z = -2.42; z <= 2.3401; z += 0.02) zs.push(+z.toFixed(4)); [0.52, 0.62, 2.0, 2.05, -1.8, -1.9].forEach(z => zs.push(z)); zs.sort((a, b) => a - b);
+  const drop = z => z > 2.1 ? Math.pow((z - 2.1) / 0.26, 2) * 0.12 : 0;
+  const shF = z => { let y; if (z >= 0.55) y = gHoodY(0.63, clamp(z, 0.602, 2.012)) + 0.006 + 0.075 * ex(z, 1.36, 0.42); else if (z >= -1.82) y = 0.8847 + (0.55 - z) / 2.37 * 0.06 + 0.05 * ex(z, -1.36, 0.5); else y = 0.966 + Math.min(1, (-1.82 - z) / 0.3) * 0.015; y -= drop(z); if (z < -2.3) y -= Math.pow((-2.3 - z) / 0.12, 2) * 0.06; return y; };
+  const ixF = z => z >= 2.02 ? 0 : z > 1.985 ? 0.63 * Math.pow((2.02 - z) / 0.035, 0.25) : z >= 0.575 ? 0.63 : z > 0.52 ? lerp(0.74, 0.63, (z - 0.52) / 0.055) : z > -1.815 ? 0.74 : z > -1.825 ? lerp(0, 0.74, (z + 1.825) / 0.01) : 0;
+  const zs = []; for (let z = -2.42; z <= 2.3401; z += 0.02) zs.push(+z.toFixed(4)); [0.52, 0.55, 0.575, 0.602, 2.0199, -1.815, -1.825, -1.82].forEach(z => zs.push(z)); for (let z = 1.985; z < 2.02; z += 0.004) zs.push(+z.toFixed(4)); uzs(zs);
   const prof = z => {
-    const hw = hwF(z), sh = shF(z), a = archF(z), yb = Math.max(silF(z), a), ix = ixF(z), top = ix === 0 ? sh + 0.01 : sh, span = Math.max(0.05, sh - yb), fl = a > 0 ? 0.02 : 0;
-    return [[hw - 0.14, yb + 0.01], [hw - 0.05, yb], [hw - 0.004 + fl, yb + Math.min(0.03, span * 0.06)], [hw + 0.008 + fl * 0.5, yb + Math.min(0.07, span * 0.12)], [hw - 0.012, yb + span * 0.3], [hw + 0.004, yb + span * 0.62],
-      [hw + 0.012, yb + span * 0.86], [hw + 0.006, yb + span * 0.95], [hw - 0.02, sh], [Math.max(ix + 0.02, hw - 0.08), top + 0.004], [ix, top]];
+    const hw = hwF(z), sh = shF(z), a = archF(z), yb = Math.max(silF(z), a), ix = ixF(z), span = Math.max(0.05, sh - yb), fl = a > 0 ? 0.02 : 0, hz = z >= 0.55, zc = clamp(z, 0.602, 2.012), dr = hz ? drop(z) : 0;
+    const rr = clamp((-1.825 - z) / 0.15, 0, 1), midX = Math.max(ix + (hz ? 0.07 : 0.02), hw - (hz ? 0.1 : 0.08));
+    const edge = hz ? gHoodY(ix, zc) + 0.002 - dr : ix === 0 ? sh + 0.01 * rr : sh;
+    const midY = hz ? (midX <= 0.63 ? gHoodY(midX, zc) + 0.003 - dr : lerp(gHoodY(0.63, zc) + 0.002 - dr, sh, 0.55) + 0.008) : sh + 0.004 * (ix === 0 ? rr : 1);
+    const inner = [1, 2, 3].map(k => { const x = lerp(midX, ix, k / 4); return [x, hz && x <= 0.63 ? gHoodY(x, zc) + 0.002 - dr : hz ? lerp(midY, gHoodY(0.63, zc) + 0.002 - dr, clamp((midX - x) / Math.max(1e-3, midX - 0.63), 0, 1)) : lerp(midY, edge, k / 4)]; });
+    const P = [[hw - 0.14, yb + 0.01], [hw - 0.05, yb], [hw - 0.004 + fl, yb + Math.min(0.03, span * 0.06)], [hw + 0.008 + fl * 0.5, yb + Math.min(0.07, span * 0.12)], [hw - 0.012, yb + span * 0.3], [hw + 0.004, yb + span * 0.62],
+      [hw + 0.012, yb + span * 0.86], [hw + 0.006, yb + span * 0.95], [hw - 0.02, sh], [midX, midY], ...inner, [ix, edge]]; P.lip = [[ix, edge], [ix, edge - 0.04]]; return P;
   };
   loftM(B, zs, prof, P).forEach(o => tag(o, 'Body'));
+  loftM(B, zs, z => prof(z).lip, P).forEach(o => tag(o, 'Body'));
   const NOSE = { z0: 2.34, d: 0.05, cy: 0.42, k: 0.3 }, TAIL = { z0: -2.42, d: -0.035, cy: 0.62, k: 0.22 };
   const dome = (E, t) => { const p = prof(E.z0), f = 1 - t * t * E.k; return p.map(([x, y]) => [x * f, E.cy + (y - E.cy) * f]); }, endZ = (E, t) => E.z0 + E.d * Math.sin(t * PI / 2);
   [NOSE, TAIL].forEach(E => { const ts = [0, 0.25, 0.5, 0.75, 1]; loftM(B, ts.map(t => endZ(E, t)), z => dome(E, ts[ts.findIndex(t => Math.abs(endZ(E, t) - z) < 1e-6)]), P).forEach(o => tag(o, E === NOSE ? 'Front bumper' : 'Rear bumper')); tag(capM(B, dome(E, 1), endZ(E, 1), P), E === NOSE ? 'Front bumper' : 'Rear bumper'); });
   // greenhouse (low race roof)
-  const beltY = z => shF(Math.max(-1.82, Math.min(0.56, z))) + 0.003;
+  const beltY = z => shF(clamp(z, -1.82, 0.56));
   const roofY = z => { const yb = beltY(z); if (z > -0.15) { const t = clamp((0.56 - z) / 0.71, 0, 1); return yb + (1.24 - yb) * Math.pow(t, 0.8); } if (z > -0.85) return 1.24 + 0.005 * Math.sin((z + 0.15) / 0.7 * PI); const t = clamp((-0.85 - z) / 0.97, 0, 1); return 1.24 - (1.24 - yb) * Math.pow(t, 1.15); };
-  const gzs = []; for (let z = 0.56; z >= -1.821; z -= 0.02) gzs.push(+z.toFixed(4)); [-0.15, -0.85, -0.7, -1.1].forEach(z => gzs.push(z)); gzs.sort((a, b) => a - b);
-  const gp = z => { const yb = beltY(z), yr = roofY(z), bw = 0.74, rw = 0.58; return [[bw, yb], [bw - 0.04, yb + (yr - yb) * 0.42], [rw + 0.04, yr - 0.03], [rw, yr - 0.004], [rw * 0.55, yr + 0.02], [0, yr + 0.025]]; };
+  const gzs = []; for (let z = 0.56; z >= -1.821; z -= 0.02) gzs.push(+z.toFixed(4)); [-0.15, -0.85, -0.7, -1.1].forEach(z => gzs.push(z)); uzs(gzs);
+  const gp = z => { const yb = beltY(z), yr = roofY(z), d = Math.max(0, yr - yb), k = clamp(d / 0.12, 0, 1), bw = 0.74, rw = 0.58; return [[bw, yb], [bw - 0.04 * k, yb + d * 0.42], [lerp(bw, rw + 0.04, k), yb + d * 0.86], [lerp(bw, rw, k), yb + d * 0.975], [rw * 0.55, yb + d + 0.02 * k], [0, yb + d + 0.025 * k]]; };
   const band = (z, t0, t1, n = 6) => { const p = gp(z).slice(0, 4), L = [0]; for (let i = 1; i < 4; i++) L.push(L[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); const out = []; for (let k = 0; k <= n; k++) { const d = lerp(t0, t1, k / n) * L[3]; let j = 0; while (j < 2 && d > L[j + 1]) j++; const f = (d - L[j]) / Math.max(1e-6, L[j + 1] - L[j]); out.push([lerp(p[j][0], p[j + 1][0], f), lerp(p[j][1], p[j + 1][1], f)]); } return out; };
   const tg = z => clamp((-0.7 - z) / 0.4, 0, 1);
   loftM(B, gzs, z => band(z, tg(z), 1), M.glassRace).forEach(o => tag(o, 'Side window (polycarbonate)'));
@@ -1567,20 +1631,21 @@ function buildBodyGT3(C) {
   [1, -1].forEach(s => {
     tag(tube(B, gzs.filter(z => z >= -0.17).map(z => { const p = gp(z)[3]; return [s * (p[0] + 0.012), p[1], z]; }), 0.022, P, 24, 8), 'A-pillar');
     const pb = gp(-0.62); tag(cylAlong(B, 0.02, 0.02, [s * (pb[0][0] - 0.008), pb[0][1], -0.62], [s * (pb[3][0] + 0.016), pb[3][1] - 0.008, -0.62], M.trim, 6), 'B-pillar');
-    tube(B, gzs.filter(z => z <= 0.54 && z >= -1.1).map(z => { const p = gp(z)[0]; return [s * (p[0] + 0.004), p[1] + 0.004, z]; }), 0.006, M.trim, 40, 6);
+    tube(B, gzs.filter(z => z <= 0.54 && z >= -0.7).map(z => { const p = gp(z)[0]; return [s * (p[0] + 0.004), p[1] + 0.004, z]; }), 0.006, M.trim, 40, 6);
     tube(B, gzs.filter(z => z <= -0.7 && z >= -1.1).map(z => { const p = band(z, tg(z), tg(z), 1)[0]; return [s * (p[0] + 0.004), p[1], z]; }), 0.005, M.trim, 20, 6);
+    tube(B, gzs.filter(z => z <= -0.13 && z >= -1.1).map(z => { const p = gp(z)[3]; return [s * (p[0] + 0.005), p[1] - 0.002, z]; }), 0.007, M.trim, 40, 6);
     seam(seamAtZ(0.5, 3, 8), s); seam(seamAtZ(-0.66, 3, 8), s); seam(seamAtZ(2.02, 2, 7), s); seam(seamAtZ(-2.1, 2, 7), s);
     // race number board on the door
     const pz = prof(-0.1); const nb = mk(new THREE.PlaneGeometry(0.42, 0.3), CAR.decal || (CAR.decal = std({ map: TX.raceNo || (TX.raceNo = canvasTex(256, 192, () => { })), roughness: 0.4, transparent: true })), [s * (pz[5][0] + 0.006), pz[5][1] - 0.02, -0.1], [0, s * PI / 2, 0], B, false);
     // aero mirror
     const mr = rbox(B, 0.07, 0.07, 0.16, 0.03, 'paint', [s * 0.94, 0.99, 0.38], [0, s * 0.18, 0]); tag(mr, 'Mirror'); cylAlong(B, 0.01, 0.01, [s * 0.77, 0.96, 0.42], [s * 0.92, 0.98, 0.4], M.trim, 6);
     // headlight: slim original unit on the nose corner
-    const hg = new THREE.Group(); hg.position.set(s * 0.6, 0.6, 2.255); hg.rotation.set(0.22, s * -0.62, 0); B.add(hg);
-    rbox(hg, 0.32, 0.06, 0.07, 0.025, M.trim, [0, 0, -0.01]); tag(rbox(hg, 0.31, 0.052, 0.04, 0.022, 'lens', [0, 0.002, 0.02]), 'Headlight');
-    const prj = sph(hg, 0.02, 'chrome', [s * -0.08, 0.004, 0.03]); sph(hg, 0.016, 'bulb', [s * -0.08, 0.004, 0.04]); sph(hg, 0.02, 'chrome', [s * 0.03, 0.004, 0.03]);
-    M.drl = M.drl || std({ color: 0xffffff, emissive: 0xe8f2ff, emissiveIntensity: 0.15, roughness: 0.2 }); box(hg, 0.26, 0.006, 0.01, M.drl, [0, -0.02, 0.04]); CAR.lights['h' + s] = prj;
+    const hg = new THREE.Group(); hg.position.set(s * 0.375, 0.545, 2.384); B.add(hg);
+    rbox(hg, 0.2, 0.06, 0.02, 0.012, M.trim, [0, 0, 0]); tag(rbox(hg, 0.19, 0.05, 0.016, 0.01, 'lens', [0, 0.001, 0.006]), 'Headlight');
+    const prj = sph(hg, 0.017, 'chrome', [s * -0.05, 0.004, 0.01]); sph(hg, 0.013, 'bulb', [s * -0.05, 0.004, 0.018]); sph(hg, 0.017, 'chrome', [s * 0.035, 0.004, 0.01]);
+    M.drl = M.drl || std({ color: 0xffffff, emissive: 0xe8f2ff, emissiveIntensity: 0.15, roughness: 0.2 }); box(hg, 0.17, 0.005, 0.006, M.drl, [0, -0.02, 0.016]); CAR.lights['h' + s] = prj;
     // fender louvers over the front wheel, canards, side skirt, tow hook, side exhaust tip
-    for (let i = 0; i < 6; i++) { const z = 1.12 + i * 0.065, p = prof(z)[9]; box(B, 0.2, 0.008, 0.03, M.trim, [s * (p[0] - 0.12), p[1] + 0.004, z], [0.35, 0, 0]); }
+    for (let i = 0; i < 6; i++) { const z = 1.12 + i * 0.065, p = prof(z), a = p[9], b = p[10], c = p[8]; box(B, 0.16, 0.007, 0.03, M.trim, [s * a[0], a[1] + 0.003, z], [0.3, 0, s * Math.atan2(c[1] - b[1], c[0] - b[0]) * 0.5]); }
     [[0.32, 2.2, 0.0], [0.44, 2.14, 0.15]].forEach(([y, z, r]) => tag(box(B, 0.12, 0.006, 0.16, CF, [s * (hwF(z) - 0.02), y, z], [r, s * 0.5, s * 0.25]), 'Canard'));
     tag(box(B, 0.06, 0.05, 2.1, CF, [s * (0.97), 0.135, -0.02]), 'Side skirt');
     cyl(B, 0.04, 0.04, 0.06, 'red', [s * 0.42, 0.2, 2.34], [PI / 2, 0, 0], 12);
@@ -1596,19 +1661,22 @@ function buildBodyGT3(C) {
   tag(extrudeX(wg, [[0.16, 0.0], [0.05, 0.03], [-0.12, 0.022], [-0.18, 0.0], [-0.12, -0.012], [0.12, -0.012]], 1.74, CF, 0.004), 'Rear wing'); extrudeX(wg, [[-0.14, 0.05], [-0.2, 0.06], [-0.2, 0.045], [-0.14, 0.035]], 1.74, CF, 0.002);
   tag(box(B, 1.9, 0.016, 0.34, CF, [0, 0.07, 2.32]), 'Front splitter'); [-0.6, 0, 0.6].forEach(x => box(B, 0.01, 0.07, 0.3, CF, [x, 0.11, 2.3]));
   tag(rbox(B, 1.5, 0.025, 0.55, 0.01, CF, [0, 0.16, -2.18], [0.18, 0, 0]), 'Rear diffuser'); for (let i = -3; i <= 3; i++) box(B, 0.008, 0.14, 0.5, CF, [i * 0.2, 0.2, -2.2], [0.18, 0, 0]);
-  tag(rbox(B, 1.3, 0.05, 0.1, 0.02, M.trim, [0, 0.905, 0.5]), 'Cowl panel');
+  tag(rbox(B, 1.28, 0.045, 0.045, 0.015, M.trim, [0, 0.894, 0.577]), 'Cowl panel');
+  [1, -1].forEach(s => gapLine(B, Array.from({ length: 41 }, (_, i) => { const z = lerp(0.602, gOpenFront(0.624) - 0.004, i / 40); return [s * 0.624, gHoodY(0.624, z) - 0.005, z]; })));
+  gapLine(B, Array.from({ length: 41 }, (_, i) => { const x = lerp(-0.624, 0.624, i / 40); return [x, gHoodY(x, 2.012) - 0.005, gOpenFront(x) - 0.004]; }));
+  tag(cylX(B, 0.006, 1.48, M.trim, [0, shF(-1.82) + 0.004, -1.819], 8), 'Rear window molding');
   // front intake grille opening and lower duct
-  tag(rbox(B, 1.0, 0.16, 0.04, 0.05, std({ map: TX.grille, roughness: 0.6, metalness: 0.4 }), [0, 0.37, 2.37]), 'Grille'); rbox(B, 1.06, 0.2, 0.03, 0.06, M.trim, [0, 0.37, 2.364]);
+  tag(rbox(B, 0.72, 0.15, 0.02, 0.04, std({ map: TX.grille, roughness: 0.6, metalness: 0.4 }), [0, 0.375, 2.386]), 'Grille'); rbox(B, 0.76, 0.18, 0.016, 0.05, M.trim, [0, 0.375, 2.381]);
   // interior: bucket seat, race wheel, dash, roll cage
   rbox(B, 0.4, 0.1, 0.5, 0.04, 'seat', [0.35, 0.24, -0.3]); rbox(B, 0.4, 0.62, 0.12, 0.05, 'seat', [0.35, 0.56, -0.58], [-0.12, 0, 0]); [0.155, 0.545].forEach(x => rbox(B, 0.04, 0.45, 0.4, 0.02, 'seat', [x, 0.42, -0.38]));
   rbox(B, 0.3, 0.16, 0.03, 0.03, 'blackP', [0.38, 0.78, 0.04], [0.35, 0, 0]); cylAlong(B, 0.02, 0.02, [0.38, 0.75, 0.15], [0.38, 0.78, 0.05], 'blackM', 8);
   rbox(B, 1.3, 0.24, 0.28, 0.04, CF, [0, 0.74, 0.29]);
-  const cage = [[[0.64, 0.18, 0.4], [0.64, 1.1, -0.05], [0.62, 1.15, -0.7], [0.64, 0.18, -0.85]], [[0.62, 1.15, -0.7], [0.3, 0.95, -1.6]], [[0.64, 0.18, -0.4], [0.64, 0.95, -0.9]]];
+  const cage = [[[0.64, 0.18, 0.4], [0.62, 0.8, 0.15], [0.58, 1.08, -0.05], [0.56, 1.13, -0.7], [0.62, 0.7, -0.8], [0.64, 0.18, -0.85]], [[0.56, 1.13, -0.7], [0.3, 0.95, -1.6]], [[0.64, 0.18, -0.4], [0.63, 0.9, -0.85]]];
   [1, -1].forEach(s => cage.forEach(pts => tag(tube(B, pts.map(([x, y, z]) => [s * x, y, z]), 0.022, 'cage', 24, 8), 'Roll cage')));
-  tag(cylX(B, 0.022, 1.24, 'cage', [0, 1.15, -0.7], 10), 'Roll cage'); tag(cylX(B, 0.022, 1.28, 'cage', [0, 1.1, -0.05], 10), 'Roll cage');
+  tag(cylX(B, 0.022, 1.12, 'cage', [0, 1.13, -0.7], 10), 'Roll cage'); tag(cylX(B, 0.022, 1.16, 'cage', [0, 1.08, -0.05], 10), 'Roll cage');
   // ---- engine bay & chassis ----
   [1, -1].forEach(s => {
-    tag(extrudeX(B, [[0.5, 0.34], [0.5, 0.82], [2.02, 0.78], [2.02, 0.34], ...arcPts(1.36, 0.34, 0.46, 0, 180, 28)], 0.04, 'bay', 0, s * 0.76), 'Inner fender');
+    tag(extrudeX(B, [[0.5, 0.34], ...Array.from({ length: 13 }, (_, i) => { const z = lerp(0.5, 2.0, i / 12); return [z, gHoodY(0.63, clamp(z, 0.602, 2.012)) - 0.035]; }), [2.0, 0.34], ...arcPts(1.36, 0.34, 0.46, 0, 180, 28)], 0.04, 'bay', 0, s * 0.76), 'Inner fender');
     tag(cyl(B, 0.085, 0.1, 0.26, 'bay', [s * 0.64, 0.65, 1.36], null, 24), 'Shock tower'); cyl(B, 0.065, 0.065, 0.02, 'blackM', [s * 0.64, 0.79, 1.36], null, 24);
     tag(cylAlong(B, 0.03, 0.03, [s * 0.72, 0.36, 1.37], [s * 0.64, 0.68, 1.36], 'red', 12), 'Coilover');
     [1.36, -1.36].forEach(z => { const lw = mk(new THREE.CylinderGeometry(0.44, 0.44, 0.34, 28, 1, true, -0.4, 3.94), M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide })), [s * 0.85, z > 0 ? 0.34 : 0.355, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); });
@@ -1634,16 +1702,16 @@ function buildBodyGT3(C) {
   contactShadow(2.06, 4.8, -0.03);
 }
 function hoodGeoGT3() {
-  const pv = [0, 0.9, 0.58], hy = (x, z) => { const v = clamp((z - 0.58) / 1.44, 0, 1); let y = 0.9 - v * 0.115 - 0.02 * Math.pow(Math.abs(x) / 0.62, 4); if (Math.abs(x) < 0.5) y += 0.055 * Math.pow(Math.cos(x / 0.5 * PI / 2), 2) * Math.sin(clamp((z - 0.58) / 1.15, 0, 1) * PI); return y + 0.003; };
-  return panelGeo(28, 26, -0.62, 0.62, 0.58, 2.02, hy, pv, (x, z, u, v) => z - 0.05 * Math.pow(Math.abs(2 * u - 1), 4) * Math.pow(v, 6));
+  const pv = [0, gHoodY(0, 0.602), 0.602];
+  return panelGeo(28, 30, -0.618, 0.618, 0.602, 2.012, (x, z) => gHoodY(x, z) + 0.001, pv, (x, z, u, v) => lerp(0.602, gOpenFront(x) - 0.008, v));
 }
 
 function definePartsGT3() {
-  part('hood', { n: 'Hood (carbon)', sys: 'Body', par: 'C', p: [0, 0.9, 0.58], tool: 'hand', swing: { p: [0, 0, 0], r: [-1.25, 0, 0] }, openLabel: ['Closed', 'Open'],
-    build(g) { const hg = hoodGeoGT3(); mk(hg, carbonMat(), null, null, g).material = M.carbonDS || (M.carbonDS = (() => { const m = carbonMat().clone(); m.side = THREE.DoubleSide; return m; })());
+  part('hood', { n: 'Hood (carbon)', sys: 'Body', par: 'C', p: [0, gHoodY(0, 0.602), 0.602], tool: 'hand', swing: { p: [0, 0, 0], r: [-1.25, 0, 0] }, openLabel: ['Closed', 'Open'],
+    build(g) { const hg = hoodGeoGT3(); mk(hg, carbonMat(), null, null, g).material = M.carbonDS || (M.carbonDS = (() => { const m = carbonMat().clone(); m.side = THREE.DoubleSide; return m; })()); lidHem(g, 0.618, 0.602, x => gOpenFront(x) - 0.008, (x, z) => gHoodY(x, z) + 0.001, [0, gHoodY(0, 0.602), 0.602], M.carbonDS);
       // heat-extractor vents over the radiator and the engine
-      for (let i = 0; i < 7; i++) [-1, 1].forEach(s => { const z = 1.2 + i * 0.05; box(g, 0.24, 0.006, 0.022, 'blackM', [s * 0.33, 0.9 - (z - 0.58) / 1.44 * 0.115 + 0.012 - 0.9, z - 0.58], [0.3, 0, 0]); });
-      [-1, 1].forEach(s => { cyl(g, 0.016, 0.016, 0.01, 'chrome', [s * 0.52, 0.79 - 0.9 + 0.004, 1.9 - 0.58], null, 12); }); } });
+      const pv = [0, gHoodY(0, 0.602), 0.602]; for (let i = 0; i < 7; i++) [-1, 1].forEach(s => { const z = 1.2 + i * 0.05; box(g, 0.24, 0.006, 0.022, 'blackM', [s * 0.33, gHoodY(s * 0.33, z) + 0.008 - pv[1], z - pv[2]], [0.3, 0, 0]); });
+      [-1, 1].forEach(s => { cyl(g, 0.016, 0.016, 0.01, 'chrome', [s * 0.52, gHoodY(s * 0.52, 1.9) + 0.006 - pv[1], 1.9 - pv[2]], null, 12); }); } });
   kitBattery({ p: [-0.42, 0.245, 0.05], size: [0.18, 0.13, 0.16], bay: false, lith: true, cableDir: [0.06, -0.03, 0] });
   part('killsw', { n: 'Battery master (kill) switch', sku: 'killsw', sys: 'Electrical', par: 'C', p: [-0.05, 0.74, 0.12], r: [-0.5, 0, 0], tool: 'ratchet', req: ['batt_neg'], dir: [0, 0.3, -1], meter: 'killsw',
     bolts: [[0.04, 0.03, 0.012, 0, 0, -1, 0.6], [-0.04, -0.03, 0.012, 0, 0, -1, 0.6]],
@@ -1655,7 +1723,7 @@ function definePartsGT3() {
   kitHoses({ bay: true, hoseM: 'blueP', upper: [[0, 0.71, 1.42], [0.12, 0.735, 1.47], [0.3, 0.66, 1.62], [0.37, 0.56, 1.78], [0.375, 0.517, 1.841]], lower: [[-0.09, 0.48, 1.34], [-0.2, 0.39, 1.5], [-0.33, 0.3, 1.8], [-0.375, 0.27, 1.96], [-0.375, 0.261, 2.017]] });
   kitDegas({ p: [0.46, 0.66, 1.66], bay: true, name: 'Coolant header tank' });
   kitAir({ p: [-0.27, 0.62, 1.64], size: [0.3, 0.12, 0.28], bay: true, lidM: CF0(), boxM: CF0(), filterM: 'red', filterName: 'Race air filter element', tubeM: CF0(), tubeName: 'Carbon intake duct', outlet: [[-0.15, 0.63, 1.52], [-0.12, 0.66, 1.48]], tube: [[-0.13, 0.665, 1.49], [-0.07, 0.73, 1.42], [-0.015, 0.79, 1.37], [0, 0.79, 1.335]] });
-  kitMaster({ p: [0.42, 0.79, 0.58], bay: true, name: 'Brake master cylinders (race)' });
+  kitMaster({ p: [0.42, 0.74, 0.72], bay: true, name: 'Brake master cylinders (race)' });
   o2Kit('o2_b1s1', 'Wideband lambda sensor (bank 1)', 'o2_up', [-0.55, 0.258, 0.775], [-0.5, 0.86, 0]);
   o2Kit('o2_b2s1', 'Wideband lambda sensor (bank 2)', 'o2_up', [0.55, 0.258, 0.775], [0.5, 0.86, 0]);
   kitWheels({ xF: 0.83, xR: 0.835, zF: 1.36, zR: -1.36, f: { r: 0.34, rim: 0.229, w: 0.3, rot: 0.19 }, b: { r: 0.355, rim: 0.229, w: 0.32, rot: 0.178 }, lug: 0, slick: true, spokes: 10, rimM: 'darkRim', caliperM: 'blackP', calW: 0.085 });
@@ -1677,7 +1745,7 @@ function buildExtrasGT3(C, E) {
   buildV8Tank(C, GT3K);
   // headers -> side exits
   [1, -1].forEach(s => { t(tube(C, [[s * 0.4, 0.23, 0.86], [s * 0.6, 0.22, 0.74], [s * 0.82, 0.2, 0.45], [s * 0.86, 0.2, -0.2], [s * 0.88, 0.2, -0.7], [s * 0.93, 0.2, -0.88]], 0.034, 'steel', 60, 10), `Side exhaust (bank ${s === ENG.bank1 ? 1 : 2})`); });
-  t(rbox(C, 0.1, 0.08, 0.3, 0.02, 'blackM', [0.5, 0.68, 0.58]), 'Brake bias reservoir');
+  t(rbox(C, 0.1, 0.08, 0.22, 0.02, 'blackM', [0.56, 0.66, 0.72]), 'Brake bias reservoir');
 }
 function onJobGT3(j) {
   const tx = TX.raceNo; if (!tx) return; const c = tx.image, g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
@@ -1734,23 +1802,32 @@ function buildBodyZR1(C) {
   const hwF = z => { let h = 0.9 + 0.07 * ex(z, 1.36, 0.6) + 0.1 * ex(z, -1.36, 0.7); if (z > 1.85) h -= Math.pow((z - 1.85) / 0.47, 2) * 0.24; if (z < -2.0) h -= Math.pow((-2.0 - z) / 0.38, 2) * 0.08; return h; };
   const archF = z => { let y = 0; [[1.36, 0.336, 0.39], [-1.36, 0.353, 0.415]].forEach(([c, ty, R]) => { const d = z - c; if (Math.abs(d) < R) y = Math.max(y, ty + Math.sqrt(R * R - d * d)); }); return y; };
   const silF = z => 0.16 + (z > 1.9 ? Math.pow((z - 1.9) / 0.42, 1.6) * 0.09 : 0) + (z < -2.0 ? Math.pow((-2.0 - z) / 0.38, 1.5) * 0.2 : 0);
-  const shF = z => { let y; if (z >= 1.02) y = frunkY(0.58, Math.min(z, 2.02)) + 0.006 + 0.075 * ex(z, 1.36, 0.42); else if (z >= -0.6) y = 0.83 + (1.02 - z) / 1.62 * 0.14; else if (z >= -1.98) y = 0.97 + 0.035 * ex(z, -1.36, 0.5); else y = 0.975; if (z > 2.05) y -= Math.pow((z - 2.05) / 0.27, 2) * 0.12; if (z < -2.26) y -= Math.pow((-2.26 - z) / 0.12, 2) * 0.05; return y; };
-  const ixF = z => z > 2.04 ? 0 : z > 1.99 ? lerp(0.58, 0, (z - 1.99) / 0.05) : z > 1.05 ? 0.58 : z > 0.97 ? lerp(0.72, 0.58, (z - 0.97) / 0.08) : z > -0.58 ? 0.72 : z > -0.66 ? lerp(0.55, 0.72, (z + 0.66) / 0.08) : z > -1.93 ? 0.55 : z > -2.0 ? lerp(0, 0.55, (z + 2.0) / 0.07) : 0;
-  const zs = []; for (let z = -2.38; z <= 2.2801; z += 0.02) zs.push(+z.toFixed(4)); [1.99, 2.04, 1.05, 0.97, -0.58, -0.66, -1.93, -2.0].forEach(z => zs.push(z)); zs.sort((a, b) => a - b);
+  const drop = z => z > 2.05 ? Math.pow((z - 2.05) / 0.27, 2) * 0.12 : 0;
+  const shF = z => { let y; if (z >= 1.02) y = frunkY(0.58, clamp(z, 1.058, 1.982)) + 0.006 + 0.075 * ex(z, 1.36, 0.42); else if (z >= -0.6) y = 0.83 + (1.02 - z) / 1.62 * 0.14; else if (z >= -1.98) y = 0.97 + 0.035 * ex(z, -1.36, 0.5); else y = 0.975; if (z > 2.05) y -= Math.pow((z - 2.05) / 0.27, 2) * 0.12; if (z < -2.26) y -= Math.pow((-2.26 - z) / 0.12, 2) * 0.05; return y; };
+  const ixF = z => z >= 1.99 ? 0 : z > 1.94 ? 0.58 * Math.pow((1.99 - z) / 0.05, 0.25) : z >= 1.03 ? 0.58 : z > 0.97 ? lerp(0.72, 0.58, (z - 0.97) / 0.06) : z > -0.61 ? 0.72 : z > -0.62 ? lerp(0.55, 0.72, (z + 0.62) / 0.01) : z > -1.93 ? 0.55 : z > -1.935 ? lerp(0, 0.55, (z + 1.935) / 0.005) : 0;
+  const zs = []; for (let z = -2.38; z <= 2.2801; z += 0.02) zs.push(+z.toFixed(4)); [1.9899, 1.03, 1.02, 1.058, 0.97, -0.61, -0.62, -0.628, -1.922, -1.93, -1.935].forEach(z => zs.push(z)); for (let z = 1.94; z < 1.99; z += 0.004) zs.push(+z.toFixed(4)); uzs(zs);
   const prof = z => {
-    const hw = hwF(z), sh = shF(z), a = archF(z), yb = Math.max(silF(z), a), ix = ixF(z), top = ix === 0 ? sh + 0.008 : sh, span = Math.max(0.05, sh - yb), fl = a > 0 ? 0.014 : 0;
-    return [[hw - 0.14, yb + 0.01], [hw - 0.05, yb], [hw - 0.004 + fl, yb + Math.min(0.025, span * 0.06)], [hw + 0.005 + fl * 0.5, yb + Math.min(0.06, span * 0.12)], [hw - 0.03, yb + span * 0.35], [hw - 0.01, yb + span * 0.62],
-      [hw + 0.01, yb + span * 0.84], [hw + 0.006, yb + span * 0.94], [hw - 0.02, sh], [Math.max(ix + 0.02, hw - 0.07), top + 0.004], [ix, top]];
+    const hw = hwF(z), sh = shF(z), a = archF(z), yb = Math.max(silF(z), a), ix = ixF(z), span = Math.max(0.05, sh - yb), fl = a > 0 ? 0.014 : 0;
+    const fz = z >= 1.02, ez = z < -0.61 && z >= -1.935, dz = z < -1.935, zc = clamp(z, 1.058, 1.982), dr = fz ? drop(z) : 0, ec = clamp(z, -1.922, -0.628);
+    const midX = Math.max(ix + (fz || ez ? 0.07 : 0.02), hw - (fz || ez ? 0.1 : 0.07)), rr = clamp((-1.935 - z) / 0.12, 0, 1);
+    const surf = x => fz ? frunkY(x, zc) + 0.002 - dr : engLidY(x, ec) + 0.002;
+    const edge = fz || ez ? surf(ix) : dz ? lerp(engLidY(0, -1.922) + 0.002, sh + 0.008, rr) : sh;
+    const lim = fz ? 0.58 : ez ? 0.55 : -1;
+    const midY = midX <= lim ? surf(midX) + 0.001 : fz || ez ? lerp(surf(lim), sh, 0.55) + 0.008 : dz ? lerp(engLidY(0.3, -1.922) + 0.002, sh + 0.004, rr) : sh + 0.004;
+    const inner = [1, 2, 3].map(k => { const x = lerp(midX, ix, k / 4); return [x, x <= lim ? surf(x) : lim > 0 ? lerp(midY, surf(lim), clamp((midX - x) / Math.max(1e-3, midX - lim), 0, 1)) : lerp(midY, edge, k / 4)]; });
+    const P = [[hw - 0.14, yb + 0.01], [hw - 0.05, yb], [hw - 0.004 + fl, yb + Math.min(0.025, span * 0.06)], [hw + 0.005 + fl * 0.5, yb + Math.min(0.06, span * 0.12)], [hw - 0.03, yb + span * 0.35], [hw - 0.01, yb + span * 0.62],
+      [hw + 0.01, yb + span * 0.84], [hw + 0.006, yb + span * 0.94], [hw - 0.02, sh], [midX, midY], ...inner, [ix, edge]]; P.lip = [[ix, edge], [ix, edge - 0.04]]; return P;
   };
   loftM(B, zs, prof, P).forEach(o => tag(o, 'Body'));
+  loftM(B, zs, z => prof(z).lip, P).forEach(o => tag(o, 'Body'));
   const NOSE = { z0: 2.28, d: 0.04, cy: 0.36, k: 0.3 }, TAIL = { z0: -2.38, d: -0.03, cy: 0.62, k: 0.2 };
   const dome = (E, t) => { const p = prof(E.z0), f = 1 - t * t * E.k; return p.map(([x, y]) => [x * f, E.cy + (y - E.cy) * f]); }, endZ = (E, t) => E.z0 + E.d * Math.sin(t * PI / 2);
   [NOSE, TAIL].forEach(E => { const ts = [0, 0.25, 0.5, 0.75, 1]; loftM(B, ts.map(t => endZ(E, t)), z => dome(E, ts[ts.findIndex(t => Math.abs(endZ(E, t) - z) < 1e-6)]), P).forEach(o => tag(o, E === NOSE ? 'Front fascia' : 'Rear fascia')); tag(capM(B, dome(E, 1), endZ(E, 1), P), E === NOSE ? 'Front fascia' : 'Rear fascia'); });
   // cab-forward greenhouse
-  const beltY = z => shF(Math.max(-0.6, Math.min(1.0, z))) + 0.003;
+  const beltY = z => shF(clamp(z, -0.6, 1.0));
   const roofY = z => { const yb = beltY(z); if (z > 0.15) { const t = clamp((1.0 - z) / 0.85, 0, 1); return yb + (1.2 - yb) * Math.pow(t, 0.72); } if (z > -0.25) return 1.2; const t = clamp((-0.25 - z) / 0.36, 0, 1); return 1.2 - (1.2 - yb) * Math.pow(t, 1.4); };
-  const gzs = []; for (let z = 1.0; z >= -0.6101; z -= 0.02) gzs.push(+z.toFixed(4)); [0.15, -0.25, -0.1].forEach(z => gzs.push(z)); gzs.sort((a, b) => a - b);
-  const gp = z => { const yb = beltY(z), yr = roofY(z), bw = 0.72, rw = 0.56; return [[bw, yb], [bw - 0.05, yb + (yr - yb) * 0.42], [rw + 0.04, yr - 0.03], [rw, yr - 0.004], [rw * 0.55, yr + 0.018], [0, yr + 0.022]]; };
+  const gzs = []; for (let z = 1.0; z >= -0.6101; z -= 0.02) gzs.push(+z.toFixed(4)); [0.15, -0.25, -0.1].forEach(z => gzs.push(z)); uzs(gzs);
+  const gp = z => { const yb = beltY(z), yr = roofY(z), d = Math.max(0, yr - yb), k = clamp(d / 0.12, 0, 1), bw = 0.72, rw = 0.56; return [[bw, yb], [bw - 0.05 * k, yb + d * 0.42], [lerp(bw, rw + 0.04, k), yb + d * 0.86], [lerp(bw, rw, k), yb + d * 0.975], [rw * 0.55, yb + d + 0.018 * k], [0, yb + d + 0.022 * k]]; };
   const band = (z, t0, t1, n = 6) => { const p = gp(z).slice(0, 4), L = [0]; for (let i = 1; i < 4; i++) L.push(L[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); const out = []; for (let k = 0; k <= n; k++) { const d = lerp(t0, t1, k / n) * L[3]; let j = 0; while (j < 2 && d > L[j + 1]) j++; const f = (d - L[j]) / Math.max(1e-6, L[j + 1] - L[j]); out.push([lerp(p[j][0], p[j + 1][0], f), lerp(p[j][1], p[j + 1][1], f)]); } return out; };
   const tg = z => clamp((-0.1 - z) / 0.35, 0, 1);
   loftM(B, gzs, z => band(z, tg(z), 1), M.glass).forEach(o => tag(o, 'Glass'));
@@ -1765,31 +1842,41 @@ function buildBodyZR1(C) {
   const grilleM = std({ map: TX.grille, roughness: 0.6, metalness: 0.4 });
   [1, -1].forEach(s => {
     tag(tube(B, gzs.filter(z => z >= 0.13).map(z => { const p = gp(z)[3]; return [s * (p[0] + 0.012), p[1], z]; }), 0.02, P, 24, 8), 'A-pillar');
-    tube(B, gzs.filter(z => z <= 0.98 && z >= -0.6).map(z => { const p = gp(z)[0]; return [s * (p[0] + 0.004), p[1] + 0.004, z]; }), 0.006, M.trim, 40, 6);
+    tube(B, gzs.filter(z => z <= 0.98 && z >= -0.1).map(z => { const p = gp(z)[0]; return [s * (p[0] + 0.004), p[1] + 0.004, z]; }), 0.006, M.trim, 40, 6);
     tube(B, gzs.filter(z => z <= -0.1 && z >= -0.45).map(z => { const p = band(z, tg(z), tg(z), 1)[0]; return [s * (p[0] + 0.004), p[1], z]; }), 0.005, M.trim, 20, 6);
     seam(seamAtZ(0.98, 3, 8), s); seam(seamAtZ(-0.5, 3, 8), s); seam(seamAtZ(2.0, 2, 7), s); seam(seamAtZ(-2.05, 2, 7), s);
-    // side air intake ahead of the rear wheel
-    const pz = prof(-0.75);
-    tag(rbox(B, 0.08, 0.26, 0.36, 0.04, std({ color: 0x08090a, roughness: 0.8 }), [s * (pz[5][0] - 0.02), 0.6, -0.76], [0, 0, s * 0.12]), 'Side air intake');
-    mk(new THREE.PlaneGeometry(0.3, 0.2), grilleM, [s * (pz[5][0] + 0.022), 0.6, -0.76], [0, s * PI / 2, 0], B, false);
-    tag(rbox(B, 0.03, 0.04, 0.5, 0.012, CF, [s * (pz[5][0] + 0.03), 0.44, -0.78]), 'Intake splitter');
+    // side air intake ahead of the rear wheel: flush dark opening that follows the body side, grille inset, carbon lip
+    tag(sidePatch(B, prof, s, 0.5, 0.74, -0.95, -0.57, std({ color: 0x08090a, roughness: 0.85, side: THREE.DoubleSide }), 0.003), 'Side air intake');
+    sidePatch(B, prof, s, 0.53, 0.71, -0.92, -0.6, std({ map: TX.grille, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide }), 0.0045);
+    tag(tube(B, Array.from({ length: 13 }, (_, i) => { const z = lerp(-1.0, -0.54, i / 12); return [s * (profSideX(prof, 0.48, z) + 0.012), 0.48, z]; }), 0.012, CF, 24, 8), 'Intake splitter');
     // mirror
     const mr = rbox(B, 0.07, 0.075, 0.17, 0.03, 'paint', [s * 0.94, 0.92, 0.72], [0, s * 0.2, 0]); tag(mr, 'Mirror'); cylAlong(B, 0.01, 0.01, [s * 0.76, 0.88, 0.78], [s * 0.92, 0.91, 0.74], M.trim, 6);
-    // headlights: thin swept units on the front corners
-    const hg = new THREE.Group(); hg.position.set(s * 0.62, 0.56, 2.08); hg.rotation.set(0.38, s * -0.62, 0); B.add(hg);
-    rbox(hg, 0.34, 0.05, 0.08, 0.02, M.trim, [0, 0, -0.01]); tag(rbox(hg, 0.33, 0.042, 0.05, 0.018, 'lens', [0, 0.002, 0.016]), 'Headlight');
-    const prj = sph(hg, 0.017, 'chrome', [s * -0.1, 0.004, 0.03]); sph(hg, 0.013, 'bulb', [s * -0.1, 0.004, 0.04]); sph(hg, 0.017, 'chrome', [s * -0.03, 0.004, 0.03]);
-    M.drl = M.drl || std({ color: 0xffffff, emissive: 0xe8f2ff, emissiveIntensity: 0.15, roughness: 0.2 }); box(hg, 0.3, 0.005, 0.01, M.drl, [0, 0.019, 0.035]); CAR.lights['h' + s] = prj;
+    // headlights: slim units laid along the front fender tops, each segment tilted to the surface
+    M.drl = M.drl || std({ color: 0xffffff, emissive: 0xe8f2ff, emissiveIntensity: 0.15, roughness: 0.2 });
+    const hp = [[0.46, 2.2], [0.79, 1.89]];
+    surfaceRibbon(B, prof, s, hp, [0.06, 0.085], 0.009, M.trim);
+    surfaceRibbon(B, prof, s, hp, [0.045, 0.068], 0.012, std({ color: 0x15171a, roughness: 0.35, metalness: 0.6 }));
+    const lensR = tag(surfaceRibbon(B, prof, s, hp, [0.05, 0.074], 0.0165, 'lens'), 'Headlight');
+    tag(surfaceRibbon(B, prof, s, hp, [0.006, 0.008], 0.0175, M.drl, 0.017 * s), 'Headlight');
+    const hc = (t, r, m, up) => { const x = lerp(hp[0][0], hp[1][0], t), zz = lerp(hp[0][1], hp[1][1], t); return sph(B, r, m, [s * x, profTopY(prof, x, zz) + up, zz]); };
+    hc(0.42, 0.013, 'chrome', 0.006); CAR.lights['h' + s] = hc(0.42, 0.0095, 'bulb', 0.009); hc(0.66, 0.013, 'chrome', 0.006);
     // tail lamps, side skirt, exhaust tip
     const tl = rbox(B, 0.4, 0.045, 0.03, 0.015, 'tail', [s * 0.52, 0.8, -2.405], [0, 0, s * -0.08]); tag(tl, 'Tail light'); CAR.lights['t' + s] = tl;
     tag(box(B, 0.05, 0.045, 1.9, CF, [s * (0.94), 0.165, 0.0]), 'Side skirt');
     cylZ(B, 0.05, 0.14, 'chrome', [s * 0.56, 0.3, -2.42], 24); cylZ(B, 0.042, 0.15, 'blackM', [s * 0.56, 0.3, -2.42], 20);
-    // front side intakes
-    tag(rbox(B, 0.26, 0.12, 0.04, 0.03, grilleM, [s * 0.47, 0.33, 2.29], [0, s * -0.3, 0]), 'Brake cooling intake');
+    // brake-cooling inlets set into the front face
+    tag(rbox(B, 0.1, 0.075, 0.012, 0.012, grilleM, [s * 0.415, 0.3, 2.318]), 'Brake cooling intake');
   });
   const bar = rbox(B, 0.14, 0.02, 0.02, 0.008, 'tail', [0, 0.97, -2.27]); CAR.lights.tbar = bar;
   // front: central radiator intake, splitter; rear: ducktail, diffuser, plate
   tag(rbox(B, 0.66, 0.17, 0.04, 0.05, grilleM, [0, 0.33, 2.312]), 'Grille'); rbox(B, 0.7, 0.2, 0.03, 0.06, M.trim, [0, 0.33, 2.305]);
+  // cowl, lid panel gaps, rear-window lower molding
+  tag(rbox(B, 1.16, 0.03, 0.05, 0.01, M.trim, [0, 0.815, 1.025]), 'Cowl panel');
+  [1, -1].forEach(s => gapLine(B, Array.from({ length: 41 }, (_, i) => { const z = lerp(1.058, fOpenFront(0.574) - 0.004, i / 40); return [s * 0.574, frunkY(0.574, z) - 0.005, z]; })));
+  gapLine(B, Array.from({ length: 41 }, (_, i) => { const x = lerp(-0.574, 0.574, i / 40); return [x, frunkY(x, 1.982) - 0.005, fOpenFront(x) - 0.004]; }));
+  [1, -1].forEach(s => gapLine(B, Array.from({ length: 33 }, (_, i) => { const z = lerp(-0.628, -1.926, i / 32); return [s * 0.544, engLidY(0.544, Math.max(z, -1.922)) - 0.005, z]; })));
+  gapLine(B, Array.from({ length: 33 }, (_, i) => { const x = lerp(-0.544, 0.544, i / 32); return [x, engLidY(x, -1.922) - 0.005, -1.926]; }));
+  tag(cylX(B, 0.008, 1.44, M.trim, [0, 0.975, -0.617], 8), 'Rear window molding');
   tag(box(B, 1.7, 0.014, 0.24, CF, [0, 0.13, 2.22]), 'Front splitter');
   tag(extrudeX(B, [[-1.98, 0.975], [-2.22, 0.99], [-2.3, 1.05], [-2.27, 0.99], [-2.2, 0.965]], 1.5, P, 0.004), 'Ducktail spoiler');
   tag(rbox(B, 1.2, 0.025, 0.42, 0.01, CF, [0, 0.2, -2.18], [0.2, 0, 0]), 'Rear diffuser'); for (let i = -2; i <= 2; i++) box(B, 0.008, 0.12, 0.38, CF, [i * 0.18, 0.23, -2.2], [0.2, 0, 0]);
@@ -1822,14 +1909,15 @@ function buildBodyZR1(C) {
   contactShadow(2.0, 4.66, -0.05);
 }
 function frunkY(x, z) { const v = clamp((z - 1.05) / 1.0, 0, 1); return 0.8 - v * 0.19 + 0.014 * Math.pow(Math.cos(clamp(x / 0.58, -1, 1) * PI / 2), 2) - 0.03 * Math.pow(v, 3); }
-function engLidY(x, z) { const v = clamp((-0.62 - z) / 1.31, 0, 1); return 0.995 - v * 0.02 + 0.012 * Math.pow(Math.cos(clamp(x / 0.55, -1, 1) * PI / 2), 2); }
+function engLidY(x, z) { const v = clamp((-0.628 - z) / 1.294, 0, 1); return 0.972 - v * 0.012 + 0.01 * Math.pow(Math.cos(clamp(x / 0.55, -1, 1) * PI / 2), 2); }
+const fOpenFront = x => 1.99 - 0.05 * Math.pow(Math.min(1, Math.abs(x) / 0.58), 4);
 
 function definePartsZR1() {
   const CF = carbonMat();
-  part('frunk', { n: 'Front trunk lid', sys: 'Body', par: 'C', p: [0, frunkY(0, 1.05), 1.05], tool: 'hand', swing: { p: [0, 0, 0], r: [-1.2, 0, 0] }, openLabel: ['Closed', 'Open'],
-    build(g) { const pv = [0, frunkY(0, 1.05), 1.05]; mk(panelGeo(26, 22, -0.58, 0.58, 1.05, 1.99, (x, z) => frunkY(x, z) + 0.003, pv, (x, z, u, v) => z - 0.06 * Math.pow(Math.abs(2 * u - 1), 4) * Math.pow(v, 5)), paintDS(), null, null, g); } });
-  part('hood', { n: 'Engine cover (louvered)', sys: 'Body', par: 'C', p: [0, engLidY(0, -0.62), -0.62], tool: 'hand', swing: { p: [0, 0, 0], r: [1.05, 0, 0] }, openLabel: ['Closed', 'Open'],
-    build(g) { const pv = [0, engLidY(0, -0.62), -0.62]; mk(panelGeo(24, 24, -0.55, 0.55, -0.62, -1.93, (x, z) => engLidY(x, z) + 0.003, pv), M.carbonDS || (M.carbonDS = (() => { const m = carbonMat().clone(); m.side = THREE.DoubleSide; return m; })()), null, null, g);
+  part('frunk', { n: 'Front trunk lid', sys: 'Body', par: 'C', p: [0, frunkY(0, 1.058), 1.058], tool: 'hand', swing: { p: [0, 0, 0], r: [-1.2, 0, 0] }, openLabel: ['Closed', 'Open'],
+    build(g) { const pv = [0, frunkY(0, 1.058), 1.058]; mk(panelGeo(28, 28, -0.568, 0.568, 1.058, 1.982, (x, z) => frunkY(x, z) + 0.001, pv, (x, z, u, v) => lerp(1.058, fOpenFront(x) - 0.008, v)), paintDS(), null, null, g); lidHem(g, 0.568, 1.058, x => fOpenFront(x) - 0.008, (x, z) => frunkY(x, z) + 0.001, pv, paintDS()); } });
+  part('hood', { n: 'Engine cover (louvered)', sys: 'Body', par: 'C', p: [0, engLidY(0, -0.628), -0.628], tool: 'hand', swing: { p: [0, 0, 0], r: [1.05, 0, 0] }, openLabel: ['Closed', 'Open'],
+    build(g) { const pv = [0, engLidY(0, -0.628), -0.628]; mk(panelGeo(24, 26, -0.538, 0.538, -0.628, -1.922, (x, z) => engLidY(x, z) + 0.001, pv), M.carbonDS || (M.carbonDS = (() => { const m = carbonMat().clone(); m.side = THREE.DoubleSide; return m; })()), null, null, g); lidHem(g, 0.538, -0.628, () => -1.922, (x, z) => engLidY(x, z) + 0.001, pv, M.carbonDS);
       for (let i = 0; i < 12; i++) { const z = -0.85 - i * 0.065; box(g, 0.7, 0.006, 0.03, 'blackM', [0, engLidY(0, z) + 0.008 - pv[1], z - pv[2]], [-0.35, 0, 0]); } } });
   kitBattery({ p: [-0.32, 0.465, 1.5], size: [0.2, 0.17, 0.24], bay: 'frunk', cableDir: [0.05, -0.05, 0] });
   kitFuses({ p: [0.33, 0.43, 1.62], bay: 'frunk', ecu: 'ECM' });
@@ -1839,7 +1927,7 @@ function definePartsZR1() {
   PD.thermostat.req = ['ect']; PD.waterpump.req = ['belt']; PD.throttle_body.req = ['chargepipe_l'];
   kitRadiator({ p: [0, 0.39, 2.0], tilt: -0.25, w: 0.72, h: 0.3, fanP: [0, 0.369, 1.917], bay: 'frunk', tankM: 'blackP', ports: [[0.385, 0.1, 0.019], [-0.385, -0.1, 0.021]] });
   kitHoses({ bay: 'frunk', upper: [[0.385, 0.48, 1.935], [0.36, 0.46, 1.86], [0.3, 0.36, 1.78], [0.25, 0.3, 1.74]], lower: [[-0.385, 0.28, 1.955], [-0.36, 0.27, 1.88], [-0.3, 0.27, 1.8], [-0.25, 0.3, 1.74]] });
-  kitDegas({ p: [0.46, 0.86, -0.68], bay: true, name: 'Coolant surge tank' });
+  kitDegas({ p: [0.36, 0.86, -0.74], bay: true, name: 'Coolant surge tank' });
   kitAir({ p: [0.49, 0.66, -0.95], size: [0.16, 0.14, 0.3], bay: true, maf: { p: [0.49, 0.71, -1.17], q: [0, 1, 0] }, outlet: [[0.49, 0.69, -1.1], [0.49, 0.71, -1.15]], tubeName: 'Intake duct (to driver turbo)', tube: [[0.49, 0.71, -1.21], [0.53, 0.66, -1.21], [0.52, 0.57, -1.22], [0.46, 0.54, -1.24], [0.43, 0.54, -1.25]] });
   // turbos and charge-air pipes
   [1, -1].forEach(s => {
@@ -1850,7 +1938,7 @@ function definePartsZR1() {
         cylZ(g, 0.035, 0.06, 'steel', [0, 0.02, -0.005], 20); lathe(g, [[0.02, -0.04], [0.065, -0.03], [0.075, 0.0], [0.06, 0.03], [0.03, 0.04]], 'rust', [0, 0.02, -0.07], [PI / 2, 0, 0], 28); torus(g, 0.06, 0.02, 'rust', [0, 0.02, -0.07], [0, 0, 0], 28, 10, PI * 1.6);
         cylAlong(g, 0.032, 0.032, [0, 0.07, 0.06], [0, 0.11, 0.06], 'castAlu', 16); cylAlong(g, 0.035, 0.035, [0, -0.04, -0.07], [0, -0.09, -0.1], 'rust', 16); rbox(g, 0.04, 0.025, 0.025, 0.006, 'blackP', [s * 0.07, 0.05, 0.0]); cylAlong(g, 0.005, 0.005, [s * 0.07, 0.04, 0.0], [s * 0.06, -0.02, -0.05], 'steel', 6); } });
     const top = [s * 0.16, 0.9, -1.0], start = [T[0], T[1] + 0.13, T[2] + 0.06];
-    const pts = s > 0 ? [start, [0.38, 0.8, -1.32], [0.3, 0.93, -1.1], [0.22, 0.9, -0.8], [0.08, 0.84, -0.68], [0, 0.81, -0.665]] : [start, [-0.38, 0.8, -1.32], [-0.3, 0.92, -1.12], [-0.2, 0.9, -1.02], [-0.16, 0.89, -1.0]];
+    const pts = s > 0 ? [start, [0.38, 0.79, -1.32], [0.3, 0.885, -1.1], [0.22, 0.87, -0.8], [0.08, 0.835, -0.68], [0, 0.81, -0.665]] : [start, [-0.38, 0.79, -1.32], [-0.3, 0.885, -1.12], [-0.2, 0.875, -1.02], [-0.16, 0.87, -1.0]];
     part('chargepipe_' + sd, { n: `Charge-air pipe, bank ${b}`, sku: 'chargepipe', sys: 'Fuel & air', par: 'C', p: [0, 0, 0], bay: true, tool: 'hand', dir: [0, 1, 0],
       build(g) { const cv = curve(pts); mk(new THREE.TubeGeometry(cv, 48, 0.034, 14, false), 'alu', null, null, g); [0.04, 0.5, 0.96].forEach(t => { const p = cv.getPointAt(t), tg = cv.getTangentAt(t); const r = cylAlong(g, 0.038, 0.038, [p.x - tg.x * 0.025, p.y - tg.y * 0.025, p.z - tg.z * 0.025], [p.x + tg.x * 0.025, p.y + tg.y * 0.025, p.z + tg.z * 0.025], 'blackP', 16); }); } });
   });
@@ -1869,7 +1957,7 @@ const ZR1K = {
   plenumReq: ['chargepipe_r'], tenArm: [0.06, 0.05], wpOut: [-0.09, -0.1], starterP: [-0.27, -0.13, -0.22], filterM: 'blackP', acLift: false,
   plenumExtra(g) { [1, -1].forEach(s => { rbox(g, 0.1, 0.07, 0.42, 0.02, 'blackM', [s * 0.07, 0.1, 0], null); for (let i = 0; i < 6; i++) box(g, 0.004, 0.06, 0.4, 'alu', [s * 0.07 + (i - 2.5) * 0.014, 0.105, 0]); }); },
   collector: s => [s * 0.39, 0.06, -0.3], exM: 'rust', exReq: s => ['turbo_' + (s > 0 ? 'l' : 'r')],
-  tank: { p: [-0.46, 0.72, -0.7], r: 0.075, h: 0.26, bay: true, lines: [[[-0.46, 0.6, -0.7], [-0.48, 0.4, -0.85], [-0.35, 0.25, -0.95]], [[-0.42, 0.82, -0.76], [-0.3, 0.74, -0.8], [-0.22, 0.6, -0.86]]] },
+  tank: { p: [-0.46, 0.72, -0.75], r: 0.075, h: 0.26, bay: true, lines: [[[-0.46, 0.6, -0.75], [-0.49, 0.4, -0.88], [-0.35, 0.25, -0.97]], [[-0.42, 0.82, -0.8], [-0.3, 0.74, -0.84], [-0.22, 0.6, -0.88]]] },
   fixed(E, C, tag) { tag(rbox(E, 0.42, 0.34, 0.12, 0.03, 'castAlu', [0, 0.0, -0.36]), 'Bellhousing / clutch housing'); tag(pulley(E, 0.035, 0.024, [0.17, 0.3, 0.375], { grooved: false }), 'Idler pulley (fixed)'); cylZ(E, 0.02, 0.04, 'castAlu', [0.17, 0.3, 0.345], 12); },
 };
 function buildExtrasZR1(C, E) {
