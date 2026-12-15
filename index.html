@@ -88,7 +88,7 @@ h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;letter-spacing:.01em;m
 <aside id="wo"></aside>
 
 <style>
-#side{position:fixed;right:12px;top:66px;bottom:156px;width:318px;z-index:15;background:var(--pn);border:1px solid var(--ln);border-radius:10px;display:flex;flex-direction:column;box-shadow:0 10px 30px #0006;backdrop-filter:blur(6px)}
+#side{position:fixed;right:12px;top:66px;bottom:252px;width:318px;z-index:15;background:var(--pn);border:1px solid var(--ln);border-radius:10px;display:flex;flex-direction:column;box-shadow:0 10px 30px #0006;backdrop-filter:blur(6px)}
 #side.min{bottom:auto}
 #side.min .sbody{display:none}
 .tabs{display:flex;border-bottom:1px solid var(--ln);padding:6px 6px 0;gap:2px}
@@ -126,7 +126,7 @@ h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;letter-spacing:.01em;m
 
 <style>
 #toolbar{position:fixed;left:max(260px,calc(50% - 380px));bottom:12px;z-index:16;display:flex;gap:3px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:6px;box-shadow:0 10px 30px #0007;max-width:calc(100vw - 602px);overflow-x:auto}
-@media(max-width:1400px){#toolbar .tool{width:51px}#toolbar .tool svg{width:22px;height:22px}#toolbar .tool span{font-size:9.5px}}
+@media(max-width:1400px){#toolbar{gap:2px}#toolbar .tool{width:47px}#toolbar .tool svg{width:21px;height:21px}#toolbar .tool span{font-size:9px}}
 @media(max-width:1180px){#toolbar{left:12px;max-width:calc(100vw - 24px);bottom:12px}}
 .tool{position:relative;width:58px;height:60px;flex:none;border-radius:9px;background:#202428;border:1px solid #30353a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 2px;color:#cfd5db}
 .tool svg{width:26px;height:26px}
@@ -149,7 +149,18 @@ h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;letter-spacing:.01em;m
 </div>
 
 <style>
-#dash{position:fixed;right:12px;bottom:12px;z-index:16;width:318px;height:132px;background:#0c0d0f;border:1px solid #2f343a;border-radius:14px;box-shadow:0 10px 30px #0008, inset 0 0 30px #000;padding:8px 10px;display:grid;grid-template-columns:96px minmax(0,1fr) 62px;gap:8px;align-items:center}
+#dash{position:fixed;right:12px;bottom:92px;z-index:24;width:318px;background:#0c0d0f;border:1px solid #2f343a;border-radius:14px;box-shadow:0 10px 30px #0008, inset 0 0 30px #000;padding:0 10px 8px}
+#dash.off{display:none}
+#dash.drag{box-shadow:0 0 0 2px var(--acc),0 18px 40px #000c;opacity:.96}
+#dash .dh{display:flex;align-items:center;gap:6px;height:26px;margin:0 -10px 4px;padding:0 6px 0 10px;cursor:grab;color:#87929c;font:600 11px Barlow;user-select:none;touch-action:none;border-bottom:1px solid #1f2328;border-radius:14px 14px 0 0;background:#121417}
+#dash .dh:active{cursor:grabbing}
+#dash .dh small{color:#5c666f;font-weight:500}
+#dash .dh button{margin-left:auto;background:none;border:0;color:#8a949e;padding:2px 6px;font-size:13px;border-radius:5px}
+#dash .dh button:hover{background:#2a2f34;color:#fff}
+#dash .db{display:grid;grid-template-columns:96px minmax(0,1fr) 62px;gap:8px;align-items:center}
+#toolbar .tsep{flex:none;width:1px;background:var(--ln);margin:6px 3px}
+.tool.eq{background:#163222;border-color:#2c7a4c;color:#bff2d2}
+.tool.eq i{color:#6fbf8e}
 .gauge{position:relative;width:96px;height:96px}
 .gauge svg{width:100%;height:100%}
 .gtxt{position:absolute;left:0;right:0;bottom:16px;text-align:center;font:12px 'Share Tech Mono';color:#9ad2ff}
@@ -170,12 +181,15 @@ h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;letter-spacing:.01em;m
 @media(max-width:760px){#dash{display:none}}
 </style>
 <div id="dash">
+ <div class="dh" id="dashHandle" title="Drag to move · double-click to put it back in the corner"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="6" r="1.6"/><circle cx="16" cy="6" r="1.6"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/></svg>IGNITION <small>· drag to move</small><button id="dashX" title="Put the ignition away (K)">✕</button></div>
+ <div class="db">
  <div class="gauge"><svg viewBox="0 0 100 100" id="tach"></svg><div class="gtxt" id="rpmTxt">0 rpm</div></div>
  <div class="mid">
   <div class="lights" id="lights"></div>
   <div class="lcd"><span id="lV">--.- V</span><span id="lT">TEMP --</span><span id="lOil">OIL --</span><span id="lKey">KEY OFF</span></div>
  </div>
  <div class="key"><button id="kOff" class="on">OFF</button><button id="kOn">ON</button><button id="kStart" title="Hold to crank (or hold S)">START</button></div>
+ </div>
 </div>
 
 <style>
@@ -275,7 +289,8 @@ h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;letter-spacing:.01em;m
 #coach h3{font-size:17px;color:#9cf0bd}
 #coach p{margin:4px 0 8px;font-size:13.5px}
 #coach .stp{font:600 11.5px Barlow;color:#7fc79c}
-@media(max-width:1180px){#coach{left:324px;transform:none;top:62px;bottom:auto;width:calc(100vw - 660px);min-width:240px}#dash{bottom:94px}#side{bottom:238px}}
+body.dashfree #side{bottom:12px}
+@media(max-width:1180px){#coach{left:324px;transform:none;top:62px;bottom:auto;width:calc(100vw - 660px);min-width:240px}#dash{bottom:94px}#side{bottom:254px}body.dashfree #side{bottom:94px}}
 #road{position:fixed;inset:0;z-index:65;background:#000c;display:none;align-items:center;justify-content:center}
 #road.show{display:flex}
 .roadbox{width:min(640px,94vw);background:#15181b;border:1px solid var(--ln);border-radius:14px;overflow:hidden}
@@ -1150,7 +1165,7 @@ const G = {
   tools: { jump: false, charger: false },
   liftUp: false, liftH: 0, xray: false,
   key: 'off', engine: 'off', rpm: 0, temp: 75, dtcs: {}, ff: null,
-  tool: 'hand', held: null, sel: null,
+  tool: 'hand', held: null, sel: null, dashOn: true,
 };
 // runtime-only sim scratch
 const S = { crankT: 0, runT: 0, keyOnT: 0, mis: [0, 0, 0, 0, 0, 0], misAcc: [0, 0, 0, 0, 0, 0], stft: 0, ltft: 0, leanT: 0, sysV: 12.6, fanOn: false, crankV: null, lastCrank: null, oilLowT: 0, clicking: false, speed: 0, road: false, warm: 0, shake: 0, idleJit: 0, noChargeT: 0, catT: 0, steam: 0 };
@@ -1185,7 +1200,7 @@ let saveTimer = 0;
 function saveSoon() { saveTimer = 0.6; }
 function saveNow() {
   try {
-    const data = { v: 1, UID, cash: G.cash, rep: G.rep, jobsDone: G.jobsDone, earned: G.earned, history: G.history.slice(-30), tutorialDone: G.tutorialDone, sound: G.sound, job: G.job, board: G.board, slots: G.slots, inv: G.inv, fl: G.fl, tools: G.tools, liftUp: G.liftUp, temp: G.temp, dtcs: G.dtcs, ff: G.ff };
+    const data = { v: 1, UID, cash: G.cash, rep: G.rep, jobsDone: G.jobsDone, earned: G.earned, history: G.history.slice(-30), tutorialDone: G.tutorialDone, sound: G.sound, job: G.job, board: G.board, slots: G.slots, inv: G.inv, fl: G.fl, tools: G.tools, liftUp: G.liftUp, temp: G.temp, dtcs: G.dtcs, ff: G.ff, dashOn: G.dashOn };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
   } catch (e) { }
 }
@@ -1193,7 +1208,7 @@ function loadSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false;
     const d = JSON.parse(raw); if (!d || d.v !== 1) return false;
-    Object.assign(G, { cash: d.cash, rep: d.rep, jobsDone: d.jobsDone, earned: d.earned || 0, history: d.history || [], tutorialDone: !!d.tutorialDone, sound: d.sound !== false, job: d.job, board: d.board || [], inv: d.inv || [], fl: d.fl, tools: d.tools || { jump: false, charger: false }, liftUp: !!d.liftUp, temp: d.temp || 75, dtcs: d.dtcs || {}, ff: d.ff || null });
+    Object.assign(G, { dashOn: d.dashOn !== false, cash: d.cash, rep: d.rep, jobsDone: d.jobsDone, earned: d.earned || 0, history: d.history || [], tutorialDone: !!d.tutorialDone, sound: d.sound !== false, job: d.job, board: d.board || [], inv: d.inv || [], fl: d.fl, tools: d.tools || { jump: false, charger: false }, liftUp: !!d.liftUp, temp: d.temp || 75, dtcs: d.dtcs || {}, ff: d.ff || null });
     UID = Math.max(UID, d.UID || 1);
     resetCar(); // fresh structure, then overlay saved slots
     for (const id in d.slots) if (G.slots[id]) Object.assign(G.slots[id], d.slots[id]);
@@ -2066,6 +2081,7 @@ const ICON = {
   gauge: '<circle cx="9" cy="15" r="6"/><path d="M9 15l3-3M13.5 10.5 20 4M17.5 3.5h3v3"/>',
   air: '<path d="M3 21c3-3 4.5-6 8-6"/><path d="M11 15l3-3"/><path d="M14 12l4-4 3 3-4 4z"/><path d="M4 6c1.3 1 2.7 1 4 0M4 10c1.3 1 2.7 1 4 0"/>',
   steth: '<path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a5 5 0 0 0 10 0v-2.5"/><circle cx="20" cy="11.5" r="2.2"/>',
+  key: '<circle cx="7.5" cy="16" r="4.5"/><path d="M10.7 12.8 20.5 3M16.5 7l3 3M18.8 4.7l2 2"/>',
   comp: '<circle cx="12" cy="9.5" r="7"/><path d="M12 9.5l3.4-2.8M12 16.5V22M9 22h6"/><path d="M8 8.5h.01M12 5h.01M16 8.5h.01"/>',
 };
 const svgI = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
@@ -2082,7 +2098,7 @@ function renderTop() {
   $('#sJobs').textContent = G.jobsDone; $('#invN').textContent = G.inv.length;
 }
 function renderToolbar() {
-  $('#toolbar').innerHTML = TOOLS.map(([id, n, k]) => `<button class="tool ${G.tool === id ? 'on' : ''} ${(id === 'jump' && G.tools.jump) || (id === 'charger' && G.tools.charger) ? 'att' : ''}" data-tool="${id}" title="${n} (${k})"><i>${k}</i>${svgI(id)}<span>${n}</span></button>`).join('');
+  $('#toolbar').innerHTML = TOOLS.map(([id, n, k]) => `<button class="tool ${G.tool === id ? 'on' : ''} ${(id === 'jump' && G.tools.jump) || (id === 'charger' && G.tools.charger) ? 'att' : ''}" data-tool="${id}" title="${n} (${k})"><i>${k}</i>${svgI(id)}<span>${n}</span></button>`).join('') + `<span class="tsep"></span><button class="tool ${G.dashOn ? 'eq' : ''}" id="tIgn" title="Ignition: key, tach and warning lights. Click to equip or put away (K)"><i>K</i>${svgI('key')}<span>Ignition</span></button>`;
 }
 function renderLiftBtns() {
   $('#bLift').textContent = G.liftUp ? 'Lower lift' : 'Raise lift'; $('#bLift').classList.toggle('on', G.liftUp);
@@ -2335,7 +2351,7 @@ function openManual() {
   <table><tr><th>Do this</th><th>How</th></tr>
   <tr><td>Remove a part</td><td>Loosen its fasteners with the impact (3) or ratchet (4), then click it with Hands (1). Parts that are in the way must come off first – the Part panel lists them.</td></tr>
   <tr><td>Install a part</td><td>Inventory → Hold → click the green ghost. Then tighten its fasteners.</td></tr>
-  <tr><td>Start the engine</td><td>Key ON, then hold START (or hold <kbd>S</kbd>). Hold <kbd>S</kbd> while clicking with a tool to probe while cranking.</td></tr>
+  <tr><td>Start the engine</td><td>Equip the Ignition (<kbd>K</kbd>), click ON, then hold START (or just hold <kbd>S</kbd>). Hold <kbd>S</kbd> while clicking with a tool to probe while cranking.</td></tr>
   <tr><td>Drain / fill coolant</td><td>Open the radiator drain petcock (bottom of the radiator, Hands). Refill with coolant jugs held over the coolant reservoir.</td></tr>
   <tr><td>Oil change</td><td>Raise the lift, remove the drain plug (ratchet, then Hands), spin off the filter by hand, reinstall both, then pour 5 qt at the driver valve cover cap.</td></tr>
   <tr><td>Tires</td><td>Tire gauge reads pressure; air chuck inflates to 32 psi. A nail needs the wheel off: Inventory → Plug puncture, or Mount new tire.</td></tr></table>
@@ -2372,7 +2388,8 @@ function openHelp() {
   <tr><td>Orbit / pan / zoom</td><td>Left-drag · right-drag (or Shift+drag) · scroll</td></tr>
   <tr><td>Use a tool</td><td>Click a part. Double-click to zoom to it.</td></tr>
   <tr><td>Tools</td><td><kbd>1</kbd>–<kbd>0</kbd>, <kbd>-</kbd>, <kbd>=</kbd></td></tr>
-  <tr><td>Crank engine</td><td>Hold <kbd>S</kbd> (key goes to ON automatically) · <kbd>K</kbd> key off/on</td></tr>
+  <tr><td>Crank engine</td><td>Hold <kbd>S</kbd> (key goes to ON automatically)</td></tr>
+  <tr><td>Ignition panel</td><td><kbd>K</kbd> or the key in the toolbar equips / puts it away · drag its top bar to move it · double-click the bar to reset</td></tr>
   <tr><td>Lift / hood / X-ray</td><td><kbd>L</kbd> · <kbd>H</kbd> · <kbd>X</kbd></td></tr>
   <tr><td>Windows</td><td><kbd>O</kbd> work order · <kbd>J</kbd> job board · <kbd>P</kbd> parts store · <kbd>M</kbd> manual · <kbd>I</kbd> inventory</td></tr>
   <tr><td>Cancel</td><td><kbd>Esc</kbd> puts down the held part / closes windows</td></tr></table></div>`);
@@ -2382,7 +2399,7 @@ function openHelp() {
 const TUT = (() => {
   let step = 0, flags = {};
   const steps = [
-    { t: 'Welcome to Wrench Bay', p: 'Your first customer says the car just clicks. The work order (left) asks for a new battery. Let\'s confirm it first: click <b>ON</b> on the key (bottom right), then hold <b>START</b> (or hold the <kbd>S</kbd> key).', ok: () => flags.crank },
+    { t: 'Welcome to Wrench Bay', p: 'Your first customer says the car just clicks. The work order (left) asks for a new battery. Let\'s confirm it first: on the <b>Ignition</b> panel click <b>ON</b>, then hold <b>START</b> (or just hold <kbd>S</kbd>). Drag the panel by its top bar to move it; <kbd>K</kbd> or the key in the toolbar shows or hides it.', ok: () => flags.crank },
     { t: 'Rapid clicking', p: 'Hear that? Rapid clicking means low voltage. Turn the key <b>OFF</b>, then pick <b>Hands</b> <kbd>1</kbd> and click the hood to open it.', ok: () => hoodOpen() && G.key === 'off' },
     { t: 'Test the battery', p: 'Pick the <b>Multimeter</b> <kbd>6</kbd> and click the battery (front passenger corner). Under 12.4 V is low. Then try the <b>Charger</b> <kbd>8</kbd> on it to see its health.', ok: () => flags.meterBatt },
     { t: 'Negative cable first', p: 'Pick the <b>Ratchet</b> <kbd>4</kbd> and click the <b>negative</b> (black) battery cable to loosen its nut. Then switch to <b>Hands</b> <kbd>1</kbd> and click it again to disconnect it.', ok: () => !inst('batt_neg') },
@@ -2544,8 +2561,34 @@ function setLift(up) {
   G.liftUp = up; AU.clunk(true); renderLiftBtns(); saveSoon();
 }
 
+// ---------- ignition panel: equip + drag ----------
+const DASH_KEY = 'wrenchbay.dashpos';
+let dashPos = null;
+try { dashPos = JSON.parse(localStorage.getItem(DASH_KEY) || 'null'); } catch (e) { dashPos = null; }
+function placeDash(x, y) { const d = $('#dash'), r = d.getBoundingClientRect(); x = clamp(x, 4, Math.max(4, innerWidth - r.width - 4)); y = clamp(y, 58, Math.max(58, innerHeight - r.height - 4)); Object.assign(d.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }); return { x, y }; }
+function applyDash() {
+  const d = $('#dash'); d.classList.toggle('off', !G.dashOn);
+  if (dashPos && G.dashOn) placeDash(dashPos.x, dashPos.y); else if (!dashPos) Object.assign(d.style, { left: '', top: '', right: '', bottom: '' });
+  document.body.classList.toggle('dashfree', !G.dashOn || !!dashPos);
+  renderToolbar();
+}
+function toggleDash(on) {
+  G.dashOn = on == null ? !G.dashOn : on; AU.tick(); applyDash(); saveNow();
+  if (!G.dashOn) toast('Ignition put away. Press K or the key in the toolbar to bring it back – holding S still cranks the engine.');
+}
+function bindDashDrag() {
+  const h = $('#dashHandle'), d = $('#dash'); let drag = null;
+  h.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); const r = d.getBoundingClientRect(); drag = { ox: e.clientX - r.left, oy: e.clientY - r.top }; h.setPointerCapture(e.pointerId); d.classList.add('drag'); });
+  h.addEventListener('pointermove', e => { if (drag) placeDash(e.clientX - drag.ox, e.clientY - drag.oy); });
+  const end = () => { if (!drag) return; drag = null; d.classList.remove('drag'); const r = d.getBoundingClientRect(); dashPos = { x: Math.round(r.left), y: Math.round(r.top) }; try { localStorage.setItem(DASH_KEY, JSON.stringify(dashPos)); } catch (e) { } applyDash(); };
+  h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+  h.addEventListener('dblclick', () => { dashPos = null; try { localStorage.removeItem(DASH_KEY); } catch (e) { } applyDash(); });
+  window.addEventListener('resize', () => { if (dashPos && G.dashOn) dashPos = placeDash(dashPos.x, dashPos.y); });
+}
+
 // ---------- events ----------
 function bindUI() {
+  bindDashDrag();
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, b: e.button }; AU.init(); AU.resume(); });
   canvas.addEventListener('pointermove', e => { tipX = e.clientX; tipY = e.clientY; if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) setHover(pickAt(e.clientX, e.clientY)); else setHover(null); refreshTip(); });
   canvas.addEventListener('pointerleave', () => setHover(null));
@@ -2589,6 +2632,8 @@ function bindUI() {
       case 'woTog': $('#wo').classList.toggle('min'); renderWO(); return TUT.render();
       case 'dropHeld': G.held = null; return afterChange();
       case 'tutSkip': return TUT.skip();
+      case 'tIgn': return toggleDash();
+      case 'dashX': return toggleDash(false);
       case 'kOff': G.key = 'off'; return;
       case 'kOn': G.key = G.engine === 'running' ? 'on' : 'on'; return;
       case 'bWipe': wipeSave(); location.reload(); return;
@@ -2606,7 +2651,7 @@ function bindUI() {
     const t = TOOLS.find(x => x[2] === e.key); if (t && !e.ctrlKey && !e.metaKey) { selectTool(t[0]); return; }
     if (k === 'escape') { if ($('#modal').classList.contains('show')) closeModal(); else if (G.held) { G.held = null; afterChange(); } else { hideDevice(); G.sel = null; selPaint(); renderSide(); } return; }
     if (k === 's') { if (!e.repeat) { AU.init(); AU.resume(); if (G.engine !== 'running') { if (G.key === 'off') G.key = 'on'; G.key = 'start'; TUT.ping('crank'); } } e.preventDefault(); return; }
-    if (k === 'k') { G.key = G.key === 'off' ? 'on' : 'off'; return; }
+    if (k === 'k') return toggleDash();
     if (k === 'l') return setLift(!G.liftUp); if (k === 'h') return toggleSwing('hood'); if (k === 'x') return setXray(!G.xray);
     if (k === 'o') return openWorkOrder(); if (k === 'j') return openBoard(); if (k === 'p') return openShop(); if (k === 'm') return openManual();
     if (k === 'i') { sideTab = 'inv'; $('#sbody').innerHTML = ''; return renderSide(); }
@@ -2681,12 +2726,12 @@ async function bootGame() {
   if (!G.job && !G.tutorialDone && !had) { startJob(makeOffer('tut_battery')); TUT.reset(); }
   else { applyPaintMaterials(); syncAllObjects(); refreshBoard(); }
   if (!G.sound) $('#sndWave').style.display = 'none';
-  toolVisuals(); renderAll(); TUT.render();
+  toolVisuals(); renderAll(); applyDash(); TUT.render();
   camera.position.set(3.5, 2.05, 5.4); controls.target.set(0, 0.62, 0.55);
   boot('Ready', 100);
   setTimeout(() => $('#boot').classList.add('hide'), 250);
   if (!G.job) setTimeout(openBoard, 600);
-  window.__WB = { run(sec) { for (let t = 0; t < sec; t += 0.05) logic(0.05); }, pause(v) { PAUSED = v; }, render() { controls.update(); renderer.render(scene, camera); }, inv: () => G.inv, G, S, PD, OBJ, actOn, selectTool, removePart, installPart, fasten, toggleSwing, invAction, buy, startJob, makeOffer, deliverCar, view, setLift, camera, controls, renderer, scene, CAR, issueFixed, simUpdate, useConsumable, TPL, focusPart, setXray, roadTest, clearCodes, openShop, openBoard, openManual, openWorkOrder, closeModal, toggle: toggleSwing };
+  window.__WB = { toggleDash, placeDash, run(sec) { for (let t = 0; t < sec; t += 0.05) logic(0.05); }, pause(v) { PAUSED = v; }, render() { controls.update(); renderer.render(scene, camera); }, inv: () => G.inv, G, S, PD, OBJ, actOn, selectTool, removePart, installPart, fasten, toggleSwing, invAction, buy, startJob, makeOffer, deliverCar, view, setLift, camera, controls, renderer, scene, CAR, issueFixed, simUpdate, useConsumable, TPL, focusPart, setXray, roadTest, clearCodes, openShop, openBoard, openManual, openWorkOrder, closeModal, toggle: toggleSwing };
   requestAnimationFrame(tick);
 }
 bootGame().catch(e => { console.error(e); boot('Something went wrong: ' + e.message, 100); });
