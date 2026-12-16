@@ -538,7 +538,7 @@ function cylAlong(par, r1, r2, a, b, m, seg = 16) {
   return o;
 }
 function curve(pts, closed = false, tension = 0.5) { return new THREE.CatmullRomCurve3(pts.map(p => V(...p)), closed, 'catmullrom', tension); }
-function tube(par, pts, r, m, seg = 48, rad = 10, closed = false) { return mk(new THREE.TubeGeometry(curve(pts, closed), seg, r, rad, closed), m, null, null, par); }
+function tube(par, pts, r, m, seg = 48, rad = 10, closed = false) { if (par && !closed) (par.userData.tubes || (par.userData.tubes = [])).push({ a: pts[0].slice(), b: pts[pts.length - 1].slice(), r }); return mk(new THREE.TubeGeometry(curve(pts, closed), seg, r, rad, closed), m, null, null, par); }
 const torus = (par, R, r, m, p, rot, ts = 28, rs = 8, arc) => mk(new THREE.TorusGeometry(R, r, rs, ts, arc), m, p, rot, par);
 const lathe = (par, pts, m, p, rot, seg = 40) => mk(new THREE.LatheGeometry(pts.map(q => new THREE.Vector2(q[0], q[1])), seg), m, p, rot, par);
 const sph = (par, r, m, p, seg = 16) => mk(new THREE.SphereGeometry(r, seg, Math.max(6, seg / 2 | 0)), m, p, null, par);
@@ -679,6 +679,41 @@ const CAR = { C: null, E: null, body: [], xrFixed: [], lights: {}, wheelWells: [
 // hood surface + opening outline shared by the body and the hood panel (so they meet with an even gap)
 function mHoodY(x, z) { const u = x / 1.58, v = clamp((z - 0.66) / 1.49, 0, 1); return 0.975 - v * 0.115 + 0.022 * Math.pow(Math.cos(u * PI), 2) * Math.sin(Math.min(1, v * 1.1) * PI) - 0.018 * Math.pow(Math.abs(2 * u), 6); }
 const mOpenFront = x => 2.12 - 0.04 * Math.pow(Math.min(1, Math.abs(x) / 0.8), 4);
+// inboard wall of a wheel well (annular sector in the YZ plane) so you can't see past the tyre into the bay
+function wellWall(B, xw, y, z, R, ri = 0.1, th0 = -0.4, th1 = 3.54) {
+  const n = 28, pos = [], idx = [];
+  for (let i = 0; i <= n; i++) { const t = th0 + (th1 - th0) * i / n; [ri, R].forEach(r => pos.push(0, r * Math.sin(t), r * Math.cos(t))); }
+  for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  M.wellIn = M.wellIn || (() => { const m = (M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide }))).clone(); m.userData.body = true; return m; })();
+  const o = mk(g, M.wellIn, [xw, y, z], null, B); CAR.wheelWells.push(o); return o;
+}
+// a curved valance / fascia panel z = zf(x, y) over |x| <= hx, y0..y1, with rectangular openings that get short ducts back to dz
+function fasciaPanel(B, o) {
+  const step = o.step || 0.02, xs = new Set(), ys = new Set(), holes = o.holes || [];
+  for (let x = -o.hx; x < o.hx - 1e-6; x += step) xs.add(+x.toFixed(4)); xs.add(o.hx);
+  for (let y = o.y0; y < o.y1 - 1e-6; y += step) ys.add(+y.toFixed(4)); ys.add(o.y1);
+  holes.forEach(h => { xs.add(h[0]); xs.add(h[1]); ys.add(h[2]); ys.add(h[3]); });
+  const X = [...xs].sort((a, b) => a - b), Y = [...ys].sort((a, b) => a - b), pos = [], idx = [], nx = X.length;
+  Y.forEach(y => X.forEach(x => pos.push(x, y, o.zf(x, y))));
+  for (let j = 0; j < Y.length - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const cx = (X[i] + X[i + 1]) / 2, cy = (Y[j] + Y[j + 1]) / 2;
+    if (holes.some(h => cx > h[0] && cx < h[1] && cy > h[2] && cy < h[3])) continue;
+    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const out = mk(g, o.m || M.paintDS, null, null, B);
+  holes.forEach(([x0, x1, y0, y1, dz]) => { // duct walls from the opening back to the grille plane
+    const P = [], I = [], n = 16, ring = [];
+    for (let k = 0; k <= n; k++) ring.push([lerp(x0, x1, k / n), y1]); for (let k = 1; k <= 4; k++) ring.push([x1, lerp(y1, y0, k / 4)]);
+    for (let k = 1; k <= n; k++) ring.push([lerp(x1, x0, k / n), y0]); for (let k = 1; k <= 4; k++) ring.push([x0, lerp(y0, y1, k / 4)]);
+    ring.forEach(([x, y]) => { const z = o.zf(x, y); P.push(x, y, z + 0.002, x, y, dz - 0.004); });
+    for (let k = 0; k < ring.length - 1; k++) { const a = k * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); dg.setIndex(I); dg.computeVertexNormals();
+    mk(dg, M.ductIn || (M.ductIn = std({ color: 0x0d0d0e, roughness: 0.9, side: THREE.DoubleSide })), null, null, out);
+  });
+  return out;
+}
 // draws a dark panel gap line
 function gapLine(B, pts) { const o = tube(B, pts, 0.0058, M.seam || (M.seam = std({ color: 0x050505, roughness: 0.9 })), Math.max(12, pts.length * 2), 5); o.castShadow = false; return o; }
 function buildBody(C) {
@@ -709,6 +744,7 @@ function buildBody(C) {
   M.paintDS = M.paintDS || (() => { const m = M.paint.clone(); m.side = THREE.DoubleSide; m.userData.body = true; return m; })();
   loft(zs, prof, M.paintDS).forEach(o => tag(o, 'Body'));
   loft(zs, z => prof(z).lip, M.paintDS).forEach(o => tag(o, 'Body')); // inner lip of the hood / window openings (own normals)
+  const mLowZ = (x, y) => 2.398 - 0.05 * clamp((0.47 - y) / 0.23, 0, 1) - 0.1 * Math.pow(Math.abs(x) / 0.72, 4);
   const NOSE = { z0: 2.36, d: 0.045, cy: 0.58, k: 0.34 }, TAIL = { z0: -2.47, d: -0.04, cy: 0.66, k: 0.28 };
   const dome = (E, t) => { const p = prof(E.z0), f = 1 - Math.pow(t, 2) * E.k; return p.map(([x, y]) => [x * f, E.cy + (y - E.cy) * f]); };
   const endZ = (E, t) => E.z0 + E.d * Math.sin(t * PI / 2);
@@ -763,11 +799,11 @@ function buildBody(C) {
     rbox(B, 0.06, 0.03, 0.03, 0.01, 'amber', [s * (hwF(2.02) + 0.012), 0.69, 2.02], [0, PI / 2, 0]);
     rbox(B, 0.06, 0.03, 0.03, 0.01, 'tail', [s * (hwF(-2.22) + 0.012), 0.72, -2.22], [0, PI / 2, 0]);
     // fog lights in the chin
-    const fg = cylZ(B, 0.032, 0.02, 'lens', [s * 0.62, 0.315, 2.235], 20); fg.rotation.x = PI / 2 - 0.55; cylZ(B, 0.026, 0.02, 'bulb', [s * 0.62, 0.313, 2.228], 20).rotation.x = PI / 2 - 0.55;
+    { const fz = mLowZ(s * 0.62, 0.315); cylZ(B, 0.033, 0.014, 'lens', [s * 0.62, 0.315, fz + 0.004], 20); torus(B, 0.034, 0.005, M.trim, [s * 0.62, 0.315, fz + 0.008], null, 20, 6); }
     // tail lamp units + exhaust tips + reverse lights + reflectors
     const tl = rbox(B, 0.28, 0.095, 0.03, 0.025, 'tail', [s * 0.42, 0.84, -2.512]); tag(tl, 'Tail light'); CAR.lights['t' + s] = tl;
     rbox(B, 0.28, 0.01, 0.026, 0.004, M.trim, [s * 0.42, 0.785, -2.512]);
-    rbox(B, 0.09, 0.035, 0.02, 0.008, 'white', [s * 0.36, 0.43, -2.455]); rbox(B, 0.1, 0.018, 0.02, 0.006, 'tail', [s * 0.7, 0.4, -2.45]);
+    rbox(B, 0.09, 0.035, 0.02, 0.008, 'white', [s * 0.36, 0.43, -2.514]); rbox(B, 0.1, 0.018, 0.02, 0.006, 'tail', [s * 0.7, 0.4, -2.51]);
     cylZ(B, 0.048, 0.14, 'chrome', [s * 0.6, 0.27, -2.44], 24); cylZ(B, 0.04, 0.15, 'blackM', [s * 0.6, 0.27, -2.44], 20);
     // side skirt
     tag(seam(seamAlong(1.0, -1.0, 2, -0.004), s), 'Side skirt');
@@ -787,14 +823,17 @@ function buildBody(C) {
   // trunk lid seams
   const deck = z => shF(z) + 0.012 * clamp((-1.885 - z) / 0.15, 0, 1) + 0.0035;
   seam([[-0.62, deck(-1.95), -1.95], [0, deck(-1.95) + 0.003, -1.95], [0.62, deck(-1.95), -1.95]], 1);
-  [1, -1].forEach(s => seam([[0.62, deck(-1.95), -1.95], [0.62, deck(-2.2), -2.2], [0.62, deck(-2.4) - 0.004, -2.4], [0.62, 0.9, -2.474]], s));
+  [1, -1].forEach(s => seam([[0.62, deck(-1.95), -1.95], [0.62, deck(-2.2), -2.2], [0.62, deck(-2.4) - 0.004, -2.4], [0.62, 0.968, -2.47], [0.62, 0.9, -2.506]], s));
   // grille, chin intake, splitter, rear diffuser, plate
   const gr = rbox(B, 0.5, 0.19, 0.04, 0.035, std({ map: TX.grille, roughness: 0.6, metalness: 0.4 }), [0, 0.57, 2.392]); tag(gr, 'Grille');
   rbox(B, 0.54, 0.22, 0.03, 0.045, M.trim, [0, 0.57, 2.388]);
   box(B, 0.44, 0.005, 0.01, M.drl, [0, 0.672, 2.405]);
-  tag(rbox(B, 1.12, 0.1, 0.03, 0.02, std({ map: TX.grille, roughness: 0.6, metalness: 0.4 }), [0, 0.31, 2.25], [-0.58, 0, 0]), 'Lower grille');
+  tag(fasciaPanel(B, { hx: 0.78, y0: 0.236, y1: 0.47, zf: mLowZ, holes: [[-0.52, 0.52, 0.266, 0.37, 2.33]] }), 'Front valance');
+  tag(rbox(B, 1.06, 0.112, 0.02, 0.006, std({ map: TX.grille, roughness: 0.6, metalness: 0.4 }), [0, 0.318, 2.325]), 'Lower grille');
+  tag(box(B, 1.4, 0.012, 0.26, M.trim, [0, 0.238, 2.215]), 'Valance underpan');
   tag(rbox(B, 1.62, 0.018, 0.14, 0.008, M.trim, [0, 0.232, 2.14]), 'Front splitter');
   rbox(B, 0.9, 0.08, 0.12, 0.03, M.trim, [0, 0.36, -2.42]);
+  tag(fasciaPanel(B, { hx: 0.66, y0: 0.33, y1: 0.435, zf: (x, y) => -2.505 + 0.025 * clamp((0.435 - y) / 0.105, 0, 1) + 0.03 * Math.pow(Math.abs(x) / 0.66, 4) }), 'Rear valance');
   for (let i = -2; i <= 2; i++) box(B, 0.008, 0.07, 0.11, M.trim, [i * 0.16, 0.33, -2.41]);
   mk(new THREE.PlaneGeometry(0.3, 0.15), std({ map: TX.plate, roughness: 0.5 }), [0, 0.6, -2.5125], [0, PI, 0], B, false);
   // soft contact shadow on the floor under the car
@@ -802,8 +841,13 @@ function buildBody(C) {
   ao.receiveShadow = false; CAR.ao = ao;
   // interior glimpses
   [0.45, -0.45].forEach(x => { rbox(B, 0.44, 0.12, 0.5, 0.05, 'seat', [x, 0.5, -0.35]); rbox(B, 0.42, 0.55, 0.12, 0.05, 'seat', [x, 0.8, -0.64], [-0.18, 0, 0]); });
+  [0.45, -0.45].forEach(x => box(B, 0.34, 0.2, 0.36, 'blackM', [x, 0.345, -0.35])); // seat risers on the floor pan
   rbox(B, 1.0, 0.36, 0.08, 0.03, 'blackP', [0, 0.82, 0.36], [0.5, 0, 0]);
-  torus(B, 0.17, 0.02, 'blackP', [0.45, 0.92, 0.18], [0.45, 0, 0], 28, 8);
+  tag(rbox(B, 1.42, 0.1, 0.3, 0.03, 'blackP', [0, 0.9, 0.49]), 'Dashboard');
+  { const sw = new THREE.Group(); sw.position.set(0.45, 0.92, 0.18); sw.rotation.x = 0.45; B.add(sw);
+    torus(sw, 0.17, 0.02, 'blackP', [0, 0, 0], null, 28, 8); cylZ(sw, 0.045, 0.04, 'blackP', [0, 0, 0.01], 18);
+    box(sw, 0.33, 0.028, 0.014, 'blackP', [0, -0.01, 0]); box(sw, 0.028, 0.16, 0.014, 'blackP', [0, -0.085, 0]);
+    cylZ(sw, 0.022, 0.24, 'blackP', [0, 0, 0.14], 12); } // wheel, hub, spokes and column into the dash
   rbox(B, 1.3, 0.18, 0.4, 0.05, 'seat', [0, 0.605, -1.3]); rbox(B, 1.3, 0.42, 0.12, 0.05, 'seat', [0, 0.86, -1.5], [-0.25, 0, 0]);
   // ---- engine bay structure ----
   [1, -1].forEach(s => {
@@ -813,7 +857,7 @@ function buildBody(C) {
     cyl(B, 0.07, 0.07, 0.025, 'blackM', [s * 0.63, 0.86, 1.36], null, 24);
     for (let k = 0; k < 3; k++) { const a = k * 2 * PI / 3; const nb = makeBolt(1.05, 'nut'); nb.position.set(s * 0.63 + Math.cos(a) * 0.045, 0.873, 1.36 + Math.sin(a) * 0.045); B.add(nb); }
     // wheel well liners
-    [1.36, -1.36].forEach(z => { const lw = mk(new THREE.CylinderGeometry(0.43, 0.43, 0.26, 28, 1, true, -0.35, 3.84), M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide })), [s * 0.8, 0.345, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); });
+    [1.36, -1.36].forEach(z => { const lw = mk(new THREE.CylinderGeometry(0.43, 0.43, 0.26, 28, 1, true, -0.35, 3.84), M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide })), [s * 0.8, 0.345, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); wellWall(B, s * 0.67, 0.345, z, 0.43, 0.1, -0.35, 3.49); });
     // frame rails
     tag(box(B, 0.09, 0.12, 2.1, 'blackM', [s * 0.46, 0.28, 1.15]), 'Frame rail');
   });
@@ -830,12 +874,12 @@ function buildBody(C) {
   tag(box(B, 1.3, 0.03, 1.25, 'blackM', [0, 0.5, -1.725]), 'Rear floor');
   tag(box(B, 0.42, 0.03, 1.6, 'blackM', [0, 0.585, -0.2]), 'Transmission tunnel');
   tag(box(B, 1.44, 0.4, 0.03, 'bay', [0, 0.76, 0.635]), 'Firewall'); [1, -1].forEach(s => tag(box(B, 0.52, 0.3, 0.03, 'bay', [s * 0.47, 0.42, 0.66], [0.5, 0, 0]), 'Firewall'));
-  tag(rbox(B, 0.9, 0.2, 0.55, 0.03, 'blackM', [0, 0.36, -1.95]), 'Fuel tank');
+  tag(rbox(B, 0.9, 0.2, 0.55, 0.03, 'blackM', [0, 0.386, -1.95]), 'Fuel tank'); [-0.3, 0.3].forEach(x => box(B, 0.03, 0.004, 0.6, 'steel', [x, 0.284, -1.95])); // tank straps
   tag(box(B, 1.2, 0.08, 0.12, 'blackM', [0, 0.2, 1.55]), 'Front crossmember');
   [1, -1].forEach(s => {
     tag(cylAlong(B, 0.02, 0.02, [s * 0.4, 0.24, 1.3], [s * 0.7, 0.27, 1.36], 'blackM', 8), 'Lower control arm');
     tag(cylAlong(B, 0.02, 0.02, [s * 0.4, 0.24, 1.0], [s * 0.7, 0.27, 1.36], 'blackM', 8), 'Lower control arm');
-    tag(cylAlong(B, 0.028, 0.028, [s * 0.68, 0.35, 1.38], [s * 0.62, 0.62, 1.36], 'blackM', 12), 'Strut');
+    tag(cylAlong(B, 0.028, 0.028, [s * 0.68, 0.35, 1.38], [s * 0.606, 0.68, 1.36], 'blackM', 12), 'Strut'); tag(cylAlong(B, 0.072, 0.072, [s * 0.661, 0.388, 1.37], [s * 0.659, 0.398, 1.37], 'steel', 20), 'Spring seat'); tag(cylAlong(B, 0.072, 0.072, [s * 0.616, 0.662, 1.37], [s * 0.614, 0.674, 1.37], 'steel', 20), 'Upper spring seat');
     tube(B, Array.from({ length: 40 }, (_, i) => { const t = i / 39, a = t * PI * 2 * 6; return [s * (0.655 - t * 0.04) + Math.cos(a) * 0.06, 0.4 + t * 0.26, 1.37 + Math.sin(a) * 0.06]; }), 0.008, 'red', 200, 6);
     tag(cylAlong(B, 0.012, 0.012, [s * 0.33, 0.28, 1.6], [s * 0.7, 0.3, 1.49], 'steel', 8), 'Tie rod');
   });
@@ -933,8 +977,8 @@ function buildEngineFixed(E, C) {
   });
   tag(cylX(C, 0.02, 0.42, 'steel', [0, 0.16, -0.3], 10), 'H-pipe crossover');
   // AC lines + fuel line
-  tag(tube(C, [[-0.3, 0.47, 2.0], [-0.55, 0.47, 1.86], [-0.665, 0.5, 1.5], [-0.67, 0.56, 1.1], [-0.62, 0.66, 0.8], [-0.48, 0.8, 0.68]], 0.009, 'alu', 50, 8), 'A/C line');
-  tag(tube(C, [[0.06, 0.73, 1.0], [0.12, 0.76, 0.85], [0.25, 0.78, 0.67]], 0.005, 'steel', 20, 6), 'Fuel supply line');
+  tag(tube(C, [[-0.3, 0.47, 2.0], [-0.55, 0.47, 1.86], [-0.665, 0.5, 1.5], [-0.67, 0.56, 1.1], [-0.62, 0.66, 0.8], [-0.48, 0.8, 0.68], [-0.475, 0.8, 0.645]], 0.009, 'alu', 50, 8), 'A/C line'); tag(cylZ(C, 0.018, 0.012, 'rubber', [-0.475, 0.8, 0.652], 14), 'A/C line grommet');
+  tag(tube(C, [[0.06, 0.73, 1.0], [0.12, 0.76, 0.85], [0.25, 0.78, 0.67], [0.258, 0.78, 0.645]], 0.005, 'steel', 20, 6), 'Fuel supply line'); tag(cylZ(C, 0.011, 0.01, 'rubber', [0.258, 0.78, 0.652], 12), 'Fuel line grommet');
 }
 
 // ---------- vehicles: registry, per-car catalogs, build / teardown ----------
@@ -1061,7 +1105,8 @@ function defineParts() {
     build(g) {
       M.paintDS = M.paintDS || (() => { const m = M.paint.clone(); m.side = THREE.DoubleSide; m.userData.body = true; return m; })();
       const hg = hoodGeometry(); mk(hg, M.paintDS, null, null, g); lidHem(g, 0.788, 0.664, x => mOpenFront(x) - 0.008, (x, z) => mHoodY(x, z) + 0.001, [0, mHoodY(0, 0.664), 0.664], M.paintDS);
-      const pad = mk(hg.clone(), 'darkP', [0, -0.012, 0.02], null, g); pad.scale.set(0.86, 1, 0.86); pad.material = M.padIns || (M.padIns = std({ color: 0x2a2b2d, roughness: 0.95, side: THREE.DoubleSide }));
+      const pad = mk(hg.clone(), 'darkP', [0, -0.003, 0.02], null, g); pad.scale.set(0.86, 1, 0.86); pad.material = M.padIns || (M.padIns = std({ color: 0x2a2b2d, roughness: 0.95, side: THREE.DoubleSide }));
+      [1, -1].forEach(s => cylAlong(g, 0.006, 0.006, [s * 0.69, -0.017, 0], [s * 0.69, -0.03, 0.22], 'steel', 8)); // hinge straps
     } });
 
   // ===== ELECTRICAL =====
@@ -1079,10 +1124,10 @@ function defineParts() {
     build(g) { box(g, 0.22, 0.012, 0.03, 'blackM', [0, 0, 0]); [0.1, -0.1].forEach(x => cyl(g, 0.0035, 0.0035, 0.2, 'zinc', [x, -0.1, 0], null, 8)); } });
   part('batt_neg', { n: 'Negative battery cable', sys: 'Electrical', par: 'C', p: [-0.535, 0.724, 1.635], bay: true, tool: 'ratchet', swing: { p: [0, 0.05, -0.03], r: [0.45, 0, 0] }, openLabel: ['Connected', 'Disconnected'],
     bolts: [[0.017, 0, 0.012, 1, 0, 0, 0.8, 'nut']],
-    build(g) { rbox(g, 0.03, 0.02, 0.045, 0.004, 'lead', [0, 0.002, -0.005]); tube(g, [[0, 0.006, -0.025], [0.0, 0.02, -0.07], [0.04, 0.0, -0.12], [0.1, -0.08, -0.16], [0.14, -0.14, -0.16]], 0.0075, 'rubber', 24, 8); } });
+    build(g) { rbox(g, 0.03, 0.02, 0.045, 0.004, 'lead', [0, 0.002, -0.005]); battCable(g, -1, 0.0425, -0.206, 0.0075); } });
   part('batt_pos', { n: 'Positive battery cable', sys: 'Electrical', par: 'C', p: [-0.535, 0.724, 1.805], bay: true, tool: 'ratchet', req: ['batt_neg'], swing: { p: [0, 0.05, 0.03], r: [-0.45, 0, 0] }, openLabel: ['Connected', 'Disconnected'],
     bolts: [[0.017, 0, -0.012, 1, 0, 0, 0.8, 'nut']],
-    build(g) { rbox(g, 0.035, 0.032, 0.048, 0.009, 'red', [0, 0.007, 0.004]); tube(g, [[0, 0.01, 0.026], [0.0, 0.03, 0.07], [0.03, 0.0, 0.12], [0.07, -0.12, 0.13], [0.14, -0.22, 0.08]], 0.0078, 'rubber', 24, 8); } });
+    build(g) { rbox(g, 0.035, 0.032, 0.048, 0.009, 'red', [0, 0.007, 0.004]); battCable(g, 1, 0.0425, -0.206, 0.0078); } });
   part('pdb_lid', { n: 'Fuse box lid', sys: 'Electrical', par: 'C', p: [-0.62, 0.692, 1.08], bay: true, tool: 'hand', swing: { p: [0, 0, 0], r: [0, 0, 1.95] }, openLabel: ['Closed', 'Open'],
     build(g) { rbox(g, 0.165, 0.028, 0.195, 0.01, 'blackP', [0.0825, 0, 0]); box(g, 0.06, 0.002, 0.03, 'white', [0.08, 0.015, 0]); } });
   const fuses = [['fuse_fp', 'Fuel pump fuse (20A)', 'yellow', -0.585, 1.04], ['fuse_pcm', 'PCM power fuse (10A)', 'red', -0.54, 1.04], ['fuse_ign', 'Ignition coil fuse (15A)', 'blueP', -0.495, 1.04], ['fuse_fan', 'Cooling fan fuse (40A)', 'green', -0.585, 1.115], ['fuse_alt', 'Alternator sense fuse (10A)', 'red', -0.54, 1.115], ['fuse_horn', 'Horn fuse (20A)', 'yellow', -0.495, 1.115]];
@@ -1106,7 +1151,7 @@ function defineParts() {
     build(g) { cylZ(g, 0.052, 0.15, 'blackM', [0, 0, 0.03], 28); cylZ(g, 0.026, 0.1, 'steel', [0.0, 0.07, 0.02], 20); cylZ(g, 0.036, 0.06, 'castAlu', [0, 0, -0.08], 20); box(g, 0.13, 0.12, 0.014, 'castAlu', [0, 0, -0.065]); cylZ(g, 0.006, 0.02, 'copper', [0, 0.1, 0.06], 8); } });
   part('pcm', { n: 'PCM (engine computer)', sku: 'pcm', sys: 'Electrical', par: 'C', p: [-0.24, 0.86, 0.74], bay: true, req: ['batt_neg'], dir: [0, 1, 0.3], meter: 'pcm',
     bolts: [[0.09, 0.03, 0.05, 0, 1, 0], [-0.09, 0.03, 0.05, 0, 1, 0]],
-    build(g) { rbox(g, 0.2, 0.05, 0.14, 0.008, 'alu', [0, 0, 0]); for (let i = 0; i < 6; i++) box(g, 0.18, 0.006, 0.006, 'castAlu', [0, 0.027, -0.05 + i * 0.02]); rbox(g, 0.14, 0.035, 0.03, 0.005, 'blackP', [0, 0, 0.08]); tube(g, [[0, 0, 0.095], [0, 0.0, 0.14], [0.05, -0.05, 0.2]], 0.012, 'blackP', 12, 8); } });
+    build(g) { rbox(g, 0.2, 0.05, 0.14, 0.008, 'alu', [0, 0, 0]); for (let i = 0; i < 6; i++) box(g, 0.18, 0.006, 0.006, 'castAlu', [0, 0.027, -0.05 + i * 0.02]); rbox(g, 0.14, 0.035, 0.03, 0.005, 'blackP', [0, 0, 0.08]); ecuLead(g); } });
 
   // ===== IGNITION =====
   const towerZ = { 1: 0.05, 2: 0, 3: -0.05, 4: 0.05, 5: 0, 6: -0.05 };
@@ -1205,7 +1250,7 @@ function defineParts() {
     } });
   part('degas', { n: 'Coolant reservoir (degas bottle)', sku: 'degas', sys: 'Cooling', par: 'C', p: [-0.55, 0.755, 0.82], bay: true, drain: 'coolant', dir: [0, 1, 0],
     bolts: [[0.075, -0.03, 0.06, 1, 0, 0, 0.8], [0.075, -0.03, -0.06, 1, 0, 0, 0.8]],
-    build(g) { rbox(g, 0.13, 0.15, 0.2, 0.02, 'translucent', [0, 0, 0]); const lv = box(g, 0.11, 0.13, 0.18, 'coolant', [0, -0.065, 0]); lv.geometry.translate(0, 0.065, 0); g.userData.level = lv; cyl(g, 0.026, 0.026, 0.024, 'yellow', [0.02, 0.087, 0.04], null, 20); tube(g, [[-0.03, -0.07, -0.09], [0.05, -0.12, -0.14], [0.2, -0.1, -0.1]], 0.007, 'hose', 12, 6); } });
+    build(g) { rbox(g, 0.13, 0.15, 0.2, 0.02, 'translucent', [0, 0, 0]); const lv = box(g, 0.11, 0.13, 0.18, 'coolant', [0, -0.065, 0]); lv.geometry.translate(0, 0.065, 0); g.userData.level = lv; cyl(g, 0.026, 0.026, 0.024, 'yellow', [0.02, 0.087, 0.04], null, 20); tube(g, [[-0.03, -0.07, -0.09], [0.08, -0.095, -0.05], [0.22, -0.035, 0.01], [0.36, 0.015, 0.01]], 0.007, 'hose', 24, 6); } }); // overflow hose into the heater hose tee
   part('waterpump', { n: 'Water pump', sku: 'waterpump', sys: 'Cooling', par: 'E', p: [0, 0.2, 0.33], bay: true, req: ['belt', 'hose_lower'], drain: 'coolant', dir: [0, 0.3, 1], steth: 'wp',
     bolts: [[0.048, 0.048, 0.012, 0, 0, 1, 0.85], [-0.048, 0.048, 0.012, 0, 0, 1, 0.85], [0.048, -0.048, 0.012, 0, 0, 1, 0.85], [-0.048, -0.048, 0.012, 0, 0, 1, 0.85]],
     build(g) { cylZ(g, 0.063, 0.03, 'castAlu', [0, 0, -0.005], 28); cylAlong(g, 0.018, 0.018, [0.03, -0.05, 0.0], [0.07, -0.1, 0.01], 'castAlu', 14); cylZ(g, 0.02, 0.03, 'steel', [0, 0, 0.02], 14); const p = pulley(g, 0.055, 0.024, [0, 0, 0.04], { grooved: false }); spinT(g, p, -0.085 / 0.055); } });
@@ -1222,10 +1267,10 @@ function defineParts() {
     build(g) { const p = pulley(g, 0.036, 0.024, [0, 0, 0], { grooved: false }); spinT(g, p, 0.085 / 0.036); box(g, 0.04, 0.03, 0.06, 'castAlu', [0, -0.02, -0.04]); } });
   part('ps_pump', { n: 'Power steering pump', sku: 'ps_pump', sys: 'Belt drive', par: 'E', p: [0.27, 0.33, 0.3], bay: true, req: ['belt'], dir: [0.5, 0.5, 0.7], steth: 'ps',
     bolts: [[0.03, 0, 0.083, 0, 0, 1, 0.8], [-0.015, 0.026, 0.083, 0, 0, 1, 0.8], [-0.015, -0.026, 0.083, 0, 0, 1, 0.8]],
-    build(g) { cylZ(g, 0.052, 0.08, 'castAlu', [0, 0, 0.0], 24); const p = pulley(g, 0.06, 0.022, [0, 0, 0.07]); spinT(g, p, 0.085 / 0.06); cyl(g, 0.035, 0.035, 0.06, 'blackP', [0, 0.08, -0.02], null, 20); cyl(g, 0.02, 0.02, 0.012, 'yellow', [0, 0.115, -0.02], null, 16); tube(g, [[0.03, -0.03, -0.04], [0.06, -0.1, -0.06], [0.05, -0.2, -0.05]], 0.009, 'hose', 12, 8); } });
+    build(g) { cylZ(g, 0.052, 0.08, 'castAlu', [0, 0, 0.0], 24); const p = pulley(g, 0.06, 0.022, [0, 0, 0.07]); spinT(g, p, 0.085 / 0.06); cyl(g, 0.035, 0.035, 0.06, 'blackP', [0, 0.08, -0.02], null, 20); cyl(g, 0.02, 0.02, 0.012, 'yellow', [0, 0.115, -0.02], null, 16); tube(g, [[0.03, -0.03, -0.04], [0.06, -0.1, -0.06], [0.05, -0.2, -0.05], [0.06, -0.33, 0.0], [0.0, -0.42, 0.05], [-0.02, -0.443, 0.05]], 0.009, 'hose', 32, 8); } }); // pressure hose down to the steering rack
   part('ac_comp', { n: 'A/C compressor', sku: 'ac_comp', sys: 'Belt drive', par: 'E', p: [-0.25, -0.04, 0.25], bay: true, req: ['belt'], dir: [-0.6, 0.2, 0.7], steth: 'ac',
     bolts: [[0.06, 0.05, 0.09, 0, 0, 1, 1], [-0.06, 0.05, 0.09, 0, 0, 1, 1], [0.0, -0.07, 0.09, 0, 0, 1, 1]],
-    build(g) { cylZ(g, 0.062, 0.17, 'castAlu', [0, 0, 0], 28); const p = pulley(g, 0.058, 0.028, [0, 0, 0.12]); spinT(g, p, 0.085 / 0.058); cylZ(g, 0.03, 0.03, 'blackM', [0, 0, 0.14], 16); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [0.02, 0.065, -0.03]); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [-0.02, 0.065, 0.02]); } });
+    build(g) { cylZ(g, 0.062, 0.17, 'castAlu', [0, 0, 0], 28); [[0.06, 0.05], [-0.06, 0.05], [0.0, -0.07]].forEach(([x, y]) => mountEar(g, x, y, 0.05, 0.09)); const p = pulley(g, 0.058, 0.028, [0, 0, 0.12]); spinT(g, p, 0.085 / 0.058); cylZ(g, 0.03, 0.03, 'blackM', [0, 0, 0.14], 16); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [0.02, 0.065, -0.03]); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [-0.02, 0.065, 0.02]); } });
   part('balancer', { n: 'Crankshaft balancer & pulley', sku: 'balancer', sys: 'Belt drive', par: 'E', p: [0, 0, ENG.beltZ - 0.01], bay: true, req: ['belt'], dir: [0, 0, 1], steth: 'crank',
     bolts: [[0, 0, 0.03, 0, 0, 1, 2.0]],
     build(g) { const r = new THREE.Group(); g.add(r); cylZ(r, 0.088, 0.042, 'iron', [0, 0, -0.012], 36); torus(r, 0.078, 0.004, 'rubber', [0, 0, 0.01], null, 36, 6); pulley(r, 0.085, 0.024, [0, 0, 0.01], { m: 'iron' }); box(r, 0.006, 0.02, 0.004, 'white', [0, 0.075, 0.024]); spinT(g, r, 1); } });
@@ -1298,8 +1343,9 @@ function buildFixedExtras(C, E) {
   const t = (o, n) => { o.userData.fixed = n; return o; };
   t(rbox(C, 0.16, 0.1, 0.19, 0.01, 'blackP', [-0.54, 0.635, 1.08]), 'Power distribution (fuse) box');
   t(box(C, 0.18, 0.012, 0.27, 'blackM', [-0.575, 0.512, 1.72]), 'Battery tray');
-  t(rbox(C, 0.2, 0.04, 0.25, 0.01, 'blackM', [0.56, 0.6, 1.82]), 'Air box mount');
+  t(rbox(C, 0.2, 0.046, 0.25, 0.01, 'blackM', [0.56, 0.603, 1.82]), 'Air box mount');
   t(cylZ(E, 0.012, 0.04, 'steel', [-0.06, 0.315, 0.265]), 'Thermostat outlet');
+  [1, -1].forEach(s => { t(box(C, 0.022, 0.1, 0.05, 'blackM', [s * 0.705, 0.909, 0.664]), 'Hood hinge'); cylX(C, 0.006, 0.032, 'steel', [s * 0.7, 0.958, 0.664], 10); });
 }
 
 // ---------- shared part kits used by the newer cars ----------
@@ -1371,6 +1417,8 @@ function lidHem(g, half, z0, frontZ, Y, pv, m, depth = 0.024) {
 function paintDS() { return M.paintDS || (M.paintDS = (() => { const m = M.paint.clone(); m.side = THREE.DoubleSide; m.userData.body = true; return m; })()); }
 
 // ----- battery, hold-down and cables. L.p = battery centre; L.bay; L.size [w,h,d]; L.lith (lithium race pack)
+// battery cable from the post clamp (local origin) over the case side (local x = sx) down to a grommet at the tray (local y = yb); z sign = side
+function battCable(g, s, sx, yb, r) { const x = sx + r + 0.0035; tube(g, [[0, 0.006, s * 0.024], [0.014, 0.014, s * 0.04], [x - 0.004, -0.004, s * 0.036], [x, -0.05, s * 0.03], [x, yb + 0.03, s * 0.03], [x, yb + 0.004, s * 0.03]], r, 'rubber', 32, 8); cyl(g, 0.013, 0.013, 0.014, 'rubber', [x, yb + 0.007, s * 0.03], null, 14); }
 function kitBattery(L) {
   const [w, h, d] = L.size, p = L.p, top = p[1] + h / 2, tx = w / 2 - 0.045, tz = d / 2 - 0.035;
   part('battery', { n: L.lith ? 'Battery (lithium race pack)' : 'Battery', sku: 'battery', sys: 'Electrical', par: 'C', p, bay: L.bay, lift: L.lift, req: ['holddown', 'batt_pos', 'batt_neg'], dir: [0, 1, 0], meter: 'battery',
@@ -1383,13 +1431,12 @@ function kitBattery(L) {
   part('holddown', { n: 'Battery hold-down', sku: 'holddown', sys: 'Electrical', par: 'C', p: [p[0] - 0.03, top + 0.0105, p[2]], bay: L.bay, lift: L.lift, dir: [0, 1, 0],
     bolts: [[w / 2 + 0.005, 0.006, 0, 0, 1, 0, 0.9, 'nut'], [-w / 2 - 0.005, 0.006, 0, 0, 1, 0, 0.9, 'nut']],
     build(g) { box(g, w + 0.03, 0.012, 0.03, 'blackM', [0, 0, 0]); [w / 2 + 0.005, -w / 2 - 0.005].forEach(x => cyl(g, 0.0035, 0.0035, h + 0.02, 'zinc', [x, -h / 2 - 0.005, 0], null, 8)); } });
-  const cp = L.cableDir || [0.04, -0.06, 0];
   part('batt_neg', { n: 'Negative battery cable', sys: 'Electrical', par: 'C', p: [p[0] + tx, top + 0.024, p[2] - tz], bay: L.bay, lift: L.lift, tool: 'ratchet', swing: { p: [0, 0.05, -0.03], r: [0.45, 0, 0] }, openLabel: ['Connected', 'Disconnected'],
     bolts: [[0.017, 0, 0.012, 1, 0, 0, 0.8, 'nut']],
-    build(g) { rbox(g, 0.03, 0.02, 0.045, 0.004, 'lead', [0, 0.002, -0.005]); tube(g, [[0, 0.006, -0.025], [0, 0.02, -0.07], [cp[0], cp[1] * 0.5, -0.12], [cp[0] * 2, cp[1] * 1.6, -0.15]], 0.0075, 'rubber', 24, 8); } });
+    build(g) { rbox(g, 0.03, 0.02, 0.045, 0.004, 'lead', [0, 0.002, -0.005]); battCable(g, -1, w / 2 - tx, -h - 0.024, 0.0075); } });
   part('batt_pos', { n: 'Positive battery cable', sys: 'Electrical', par: 'C', p: [p[0] + tx, top + 0.024, p[2] + tz], bay: L.bay, lift: L.lift, tool: 'ratchet', req: ['batt_neg'], swing: { p: [0, 0.05, 0.03], r: [-0.45, 0, 0] }, openLabel: ['Connected', 'Disconnected'],
     bolts: [[0.017, 0, -0.012, 1, 0, 0, 0.8, 'nut']],
-    build(g) { rbox(g, 0.035, 0.032, 0.048, 0.009, 'red', [0, 0.007, 0.004]); tube(g, [[0, 0.01, 0.026], [0, 0.03, 0.07], [cp[0], cp[1] * 0.5, 0.12], [cp[0] * 2, cp[1] * 1.6, 0.15]], 0.0078, 'rubber', 24, 8); } });
+    build(g) { rbox(g, 0.035, 0.032, 0.048, 0.009, 'red', [0, 0.007, 0.004]); battCable(g, 1, w / 2 - tx, -h - 0.024, 0.0078); } });
 }
 // ----- fuse panel (lid + 6 fuses) at L.p (box centre), plus ECU
 function kitFuses(L) {
@@ -1401,10 +1448,11 @@ function kitFuses(L) {
   F.forEach(([id, n, col, dx, dz]) => part(id, { n, sku: 'fuse', sys: 'Electrical', par: 'C', p: [p[0] + dx, y - 0.004, p[2] + dz], bay: L.bay, tool: 'hand', req: ['pdb_lid'], dir: [0, 1, 0], meter: 'fuse',
     build(g) { const big = id === 'fuse_fan'; rbox(g, big ? 0.024 : 0.017, 0.014, big ? 0.02 : 0.006, 0.002, std({ color: M[col].color, roughness: 0.3, transparent: true, opacity: 0.85 }), [0, -0.003, 0]); box(g, big ? 0.02 : 0.013, 0.003, big ? 0.016 : 0.005, 'white', [0, 0.004, 0]); } }));
 }
+function ecuLead(g, m) { box(g, 0.24, 0.006, 0.26, 'blackM', [0, -0.028, 0.04]); [[0.105, -0.05], [-0.105, -0.05], [0.105, 0.15], [-0.105, 0.15]].forEach(([x, z]) => cyl(g, 0.007, 0.007, 0.004, 'zinc', [x, -0.024, z], null, 10)); tube(g, [[0, 0, 0.094], [0, 0.0, 0.118], [0, -0.012, 0.135], [0, -0.024, 0.138]], 0.012, 'blackP', 16, 8); cyl(g, 0.019, 0.019, 0.008, 'rubber', [0, -0.026, 0.138], null, 16); }
 function kitECU(L) {
   part('pcm', { n: L.name || 'PCM (engine computer)', sku: 'pcm', sys: 'Electrical', par: 'C', p: L.p, r: L.r, bay: L.bay, req: ['batt_neg'], dir: [0, 1, 0.3], meter: 'pcm',
     bolts: [[0.09, 0.03, 0.05, 0, 1, 0], [-0.09, 0.03, 0.05, 0, 1, 0]],
-    build(g) { rbox(g, 0.2, 0.05, 0.14, 0.008, L.m || 'alu', [0, 0, 0]); for (let i = 0; i < 6; i++) box(g, 0.18, 0.006, 0.006, 'castAlu', [0, 0.027, -0.05 + i * 0.02]); rbox(g, 0.14, 0.035, 0.03, 0.005, 'blackP', [0, 0, 0.08]); tube(g, [[0, 0, 0.095], [0, 0.0, 0.13], [0.04, -0.02, 0.17]], 0.012, 'blackP', 12, 8); } });
+    build(g) { rbox(g, 0.2, 0.05, 0.14, 0.008, L.m || 'alu', [0, 0, 0]); for (let i = 0; i < 6; i++) box(g, 0.18, 0.006, 0.006, 'castAlu', [0, 0.027, -0.05 + i * 0.02]); rbox(g, 0.14, 0.035, 0.03, 0.005, 'blackP', [0, 0, 0.08]); ecuLead(g, L.m); } });
 }
 // ----- radiator + petcock + fan. L.p centre, L.tilt (rad, top leaning back), L.w, L.h
 // car-space end of a radiator hose port: radiator at p tilted about x, port at local (x, y)
@@ -1460,8 +1508,8 @@ function kitAir(L) {
     build(g) { cylX(g, 0.046, 0.07, 'blackP', [0, 0, 0], 24); rbox(g, 0.04, 0.03, 0.045, 0.006, 'darkP', [0, 0.055, 0]); rbox(g, 0.02, 0.02, 0.03, 0.004, 'blackP', [0, 0.07, 0.03]); } });
   const it = L.tube;
   part('intake_tube', { n: L.tubeName || 'Intake air tube', sku: 'intake_tube', sys: 'Fuel & air', par: 'C', p: [0, 0, 0], bay: L.bay, tool: 'ratchet', dir: [0, 1, 0],
-    bolts: [[it[0][0], it[0][1] + 0.05, it[0][2], 0, 1, 0, 0.6], [it[it.length - 1][0], it[it.length - 1][1] + 0.05, it[it.length - 1][2], 0, 1, 0, 0.6]],
-    build(g) { const cv = curve(it); mk(new THREE.TubeGeometry(cv, 48, L.tubeR || 0.044, 16, false), L.tubeM || 'blackP', null, null, g); for (let i = 0; i < 6; i++) { const t = 0.35 + i * 0.05, p = cv.getPointAt(t), tg = cv.getTangentAt(t); const r = torus(g, (L.tubeR || 0.044) + 0.002, 0.004, L.tubeM || 'blackP', [p.x, p.y, p.z], null, 24, 6); r.quaternion.setFromUnitVectors(V(0, 0, 1), tg); } [0.02, 0.98].forEach(t => { const p = cv.getPointAt(t), tg = cv.getTangentAt(t); const r = torus(g, (L.tubeR || 0.044) + 0.003, 0.003, 'steel', [p.x, p.y, p.z], null, 24, 6); r.quaternion.setFromUnitVectors(V(0, 0, 1), tg); }); } });
+    bolts: [0.004, 0.996].map(t => { const cv = curve(it), p = cv.getPointAt(t), tg = cv.getTangentAt(t), n = V(0, 1, 0).addScaledVector(tg, -tg.y); if (n.length() < 0.2) n.set(1, 0, 0); n.normalize(); const R = (L.tubeR || 0.044) + 0.005; return [p.x + n.x * R, p.y + n.y * R, p.z + n.z * R, n.x, n.y, n.z, 0.6]; }), // clamp screws sit on the end clamps
+    build(g) { const cv = curve(it); mk(new THREE.TubeGeometry(cv, 48, L.tubeR || 0.044, 16, false), L.tubeM || 'blackP', null, null, g); for (let i = 0; i < 6; i++) { const t = 0.35 + i * 0.05, p = cv.getPointAt(t), tg = cv.getTangentAt(t); const r = torus(g, (L.tubeR || 0.044) + 0.002, 0.004, L.tubeM || 'blackP', [p.x, p.y, p.z], null, 24, 6); r.quaternion.setFromUnitVectors(V(0, 0, 1), tg); } [0.004, 0.996].forEach(t => { const p = cv.getPointAt(t), tg = cv.getTangentAt(t); const r = torus(g, (L.tubeR || 0.044) + 0.003, 0.003, 'steel', [p.x, p.y, p.z], null, 24, 6); r.quaternion.setFromUnitVectors(V(0, 0, 1), tg); }); } });
 }
 function kitMaster(L) {
   part('master_cyl', { n: L.name || 'Brake master cylinder', sku: 'master_cyl', sys: 'Brakes & wheels', par: 'C', p: L.p, bay: L.bay, dir: [0, 0.4, 1],
@@ -1494,7 +1542,7 @@ function kitWheels(WS) {
         const n = WS.spokes || 10;
         for (let i = 0; i < n; i++) { const a = i * 2 * PI / n; const sp = box(g, 0.022, rim - 0.07, 0.024, rm, [face + 0.004 - (WS.dish || 0), Math.cos(a) * (rim * 0.5 + 0.035), Math.sin(a) * (rim * 0.5 + 0.035)], [a, 0, 0]); if (WS.twist) sp.rotateZ(WS.twist); }
         cylX(g, 0.03, 0.01, 'blackP', [face + 0.017, 0, 0], 20);
-        if (!WS.slick) cylX(g, 0.004, 0.025, 'rubber', [hw - 0.03, rim - 0.03, 0.03], 8);
+        if (!WS.slick) { cylAlong(g, 0.0042, 0.0042, [hw - 0.032, rim + 0.002, 0.0], [hw - 0.018, rim - 0.022, 0.0], 'rubber', 8); cylAlong(g, 0.0034, 0.0034, [hw - 0.018, rim - 0.022, 0.0], [hw - 0.015, rim - 0.027, 0.0], 'blackP', 8); }
         const nail = cyl(g, 0.006, 0.006, 0.004, 'steel', [0.03, r - 0.001, 0.0], null, 10); nail.visible = false; g.userData.nail = nail;
       } });
     const rr = T.rot, cw = WS.calW || 0.075;
@@ -1502,7 +1550,13 @@ function kitWheels(WS) {
       part('rotor_' + k, { ...base, n: `Brake drum (${nm})`, sku: 'drum', tool: 'hand', req: ['wheel_' + k], dir: [s, 0, 0],
         build(g) { lathe(g, [[0.05, hub - 0.004], [rr + 0.006, hub - 0.004], [rr + 0.012, hub - 0.02], [rr + 0.012, hub - 0.085], [rr + 0.002, hub - 0.09], [rr, hub - 0.012], [0.05, hub - 0.012]].map(([r, x]) => [r, x]), 'iron', [0, 0, 0], [0, 0, -PI / 2], 48); cylX(g, 0.07, face - hub, 'iron', [(face + hub) / 2, 0, 0], 24); for (let i = 0; i < 8; i++) { const a = i * PI / 4; cylX(g, 0.006, 0.006, 'iron', [hub - 0.004, Math.cos(a) * (rr + 0.009), Math.sin(a) * (rr + 0.009)], 6); } mergeMeshes(g); } });
       part('pads_' + k, { ...base, n: `Brake shoes (${nm})`, sku: 'shoes', tool: 'hand', req: ['rotor_' + k], dir: [s, 0, 0],
-        build(g) { [-1, 1].forEach(sg => { const sh = new THREE.Group(); sh.position.set(hub - 0.05, 0, 0); g.add(sh); mk(new THREE.CylinderGeometry(rr - 0.004, rr - 0.004, 0.05, 24, 1, true, sg > 0 ? 0.2 : PI + 0.2, PI - 0.4), M.pad, [0, 0, 0], [0, 0, PI / 2], sh); }); cylX(g, 0.012, 0.06, 'steel', [hub - 0.05, rr * 0.7, 0], 10); coilSpring(g, 0.005, 0.0012, 0, rr * 1.1, 6, M.spring, [hub - 0.03, -rr * 0.55, 0], new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), PI / 2)); rbox(g, 0.02, 0.1, 0.12, 0.005, 'steel', [hub - 0.07, 0, 0]); mergeMeshes(g); } });
+        build(g) { const rs = rr - 0.002, x0 = hub - 0.05, gap = rs * Math.sin(0.2) * 2;
+          cylX(g, rs, 0.006, 'steel', [hub - 0.079, 0, 0], 40); // backing plate
+          [-1, 1].forEach(sg => { const sh = new THREE.Group(); sh.position.set(x0, 0, 0); g.add(sh); mk(new THREE.CylinderGeometry(rs - 0.004, rs - 0.004, 0.05, 24, 1, true, sg > 0 ? 0.2 : PI + 0.2, PI - 0.4), M.pad, [0, 0, 0], [0, 0, PI / 2], sh); mk(new THREE.RingGeometry(rs * 0.62, rs - 0.005, 20, 1, sg > 0 ? 0.2 : PI + 0.2, PI - 0.4), M.steelDS || (M.steelDS = std({ color: 0x8e9399, metalness: 0.6, roughness: 0.45, side: THREE.DoubleSide })), [x0, 0, 0], [0, PI / 2, 0], g); });
+          rbox(g, 0.056, gap + 0.012, 0.022, 0.005, 'iron', [x0 - 0.003, 0, rs * 0.93]); cyl(g, 0.008, 0.008, gap + 0.03, 'steel', [x0, 0, rs * 0.95], null, 10); // wheel cylinder between the upper shoe tips
+          rbox(g, 0.056, gap + 0.006, 0.026, 0.006, 'steel', [x0 - 0.003, 0, -rs * 0.94]); // anchor block
+          coilSpring(g, 0.0045, 0.0011, -gap / 2 - 0.006, gap / 2 + 0.006, 6, M.spring, [x0 + 0.02, 0, -rs * 0.86], new THREE.Quaternion());
+          mergeMeshes(g); } });
       return;
     }
     part('caliper_' + k, { ...base, n: `Brake caliper (${nm})`, sku: 'caliper', req: ['wheel_' + k], dir: [s * 0.5, 1, 0],
@@ -1619,7 +1673,7 @@ function defineV8Parts(K) {
   if (ENG.pul.ac) { const ac = P('ac');
     part('ac_comp', { n: 'A/C compressor', sku: 'ac_comp', sys: 'Belt drive', par: 'E', p: [ac[0], ac[1], BZ - 0.12], bay: true, lift: K.acLift, req: ['belt'], dir: [Math.sign(ac[0]) * 0.6, 0.2, 0.7], steth: 'ac',
       bolts: [[0.06, 0.05, 0.09, 0, 0, 1, 1], [-0.06, 0.05, 0.09, 0, 0, 1, 1], [0.0, -0.07, 0.09, 0, 0, 1, 1]],
-      build(g) { cylZ(g, 0.062, 0.17, 'castAlu', [0, 0, 0], 28); const p = pulley(g, ac[2], 0.028, [0, 0, 0.12]); spinT(g, p, 0.09 / ac[2]); cylZ(g, 0.03, 0.03, 'blackM', [0, 0, 0.14], 16); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [0.02, 0.065, -0.03]); } }); }
+      build(g) { cylZ(g, 0.062, 0.17, 'castAlu', [0, 0, 0], 28); [[0.06, 0.05], [-0.06, 0.05], [0.0, -0.07]].forEach(([x, y]) => mountEar(g, x, y, 0.05, 0.09)); const p = pulley(g, ac[2], 0.028, [0, 0, 0.12]); spinT(g, p, 0.09 / ac[2]); cylZ(g, 0.03, 0.03, 'blackM', [0, 0, 0.14], 16); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [0.02, 0.065, -0.03]); } }); }
   part('balancer', { n: 'Crankshaft damper & pulley', sku: 'balancer', sys: 'Belt drive', par: 'E', p: [0, 0, BZ - 0.01], bay: true, req: ['belt'], dir: [0, 0, 1], steth: 'crank',
     bolts: [[0, 0, 0.03, 0, 0, 1, 2.0]],
     build(g) { const r = new THREE.Group(); g.add(r); cylZ(r, 0.093, 0.042, 'iron', [0, 0, -0.012], 36); torus(r, 0.083, 0.004, 'rubber', [0, 0, 0.01], null, 36, 6); pulley(r, P('crank')[2], 0.024, [0, 0, 0.01], { m: 'iron' }); box(r, 0.006, 0.02, 0.004, 'white', [0, 0.08, 0.024]); spinT(g, r, 1); } });
@@ -1728,18 +1782,21 @@ function buildBodyGT3(C) {
     for (let i = 0; i < 6; i++) { const z = 1.12 + i * 0.065, p = prof(z), a = p[9], b = p[10], c = p[8]; box(B, 0.16, 0.007, 0.03, M.trim, [s * a[0], a[1] + 0.003, z], [0.3, 0, s * Math.atan2(c[1] - b[1], c[0] - b[0]) * 0.5]); }
     [[0.32, 2.2, 0.0], [0.44, 2.14, 0.15]].forEach(([y, z, r]) => tag(box(B, 0.12, 0.006, 0.16, CF, [s * (hwF(z) - 0.02), y, z], [r, s * 0.5, s * 0.25]), 'Canard'));
     tag(box(B, 0.06, 0.05, 2.1, CF, [s * (0.97), 0.135, -0.02]), 'Side skirt');
-    cyl(B, 0.04, 0.04, 0.06, 'red', [s * 0.42, 0.2, 2.34], [PI / 2, 0, 0], 12);
+    cyl(B, 0.04, 0.04, 0.06, 'red', [s * 0.42, 0.2, 2.375], [PI / 2, 0, 0], 12); cylAlong(B, 0.014, 0.014, [s * 0.42, 0.2, 2.347], [s * 0.42, 0.2, 2.158], 'steel', 10); // tow hook stem into the crash structure
     cylX(B, 0.045, 0.1, 'chrome', [s * 0.955, 0.2, -0.9], 20); cylX(B, 0.038, 0.11, 'blackM', [s * 0.955, 0.2, -0.9], 18);
     // tail light: thin strip + wing mounts
     const tl = rbox(B, 0.36, 0.035, 0.03, 0.012, 'tail', [s * 0.48, 0.84, -2.452]); tag(tl, 'Tail light'); CAR.lights['t' + s] = tl;
     tag(rbox(B, 0.025, 0.32, 0.12, 0.01, CF, [s * 0.45, 1.13, -2.15], [-0.35, 0, 0]), 'Wing mount');
-    tag(rbox(B, 0.012, 0.24, 0.42, 0.01, CF, [s * 0.885, 1.26, -2.28]), 'Wing endplate');
+    tag(rbox(B, 0.012, 0.24, 0.42, 0.01, CF, [s * 0.879, 1.26, -2.28]), 'Wing endplate');
   });
   const bar = rbox(B, 0.5, 0.03, 0.02, 0.01, 'tail', [0, 0.56, -2.455]); CAR.lights.tbar = bar; // rain light
   // rear wing, front splitter, diffuser, hood pins, cowl, interior, roll cage
   const wg = new THREE.Group(); wg.position.set(0, 1.3, -2.28); wg.rotation.x = 0.12; B.add(wg);
   tag(extrudeX(wg, [[0.16, 0.0], [0.05, 0.03], [-0.12, 0.022], [-0.18, 0.0], [-0.12, -0.012], [0.12, -0.012]], 1.74, CF, 0.004), 'Rear wing'); extrudeX(wg, [[-0.14, 0.05], [-0.2, 0.06], [-0.2, 0.045], [-0.14, 0.035]], 1.74, CF, 0.002);
-  tag(box(B, 1.9, 0.016, 0.34, CF, [0, 0.07, 2.32]), 'Front splitter'); [-0.6, 0, 0.6].forEach(x => box(B, 0.01, 0.07, 0.3, CF, [x, 0.11, 2.3]));
+  const g3Low = (x, y) => 2.386 - 0.035 * clamp((0.3 - y) / 0.22, 0, 1) - 0.11 * Math.pow(Math.abs(x) / 0.82, 4);
+  tag(fasciaPanel(B, { hx: 0.82, y0: 0.084, y1: 0.3, zf: g3Low, holes: [[-0.36, 0.36, 0.13, 0.235, 2.3]] }), 'Front valance');
+  tag(rbox(B, 0.7, 0.1, 0.016, 0.004, std({ map: TX.grille, roughness: 0.6, metalness: 0.4 }), [0, 0.1825, 2.297]), 'Lower intake mesh');
+  tag(box(B, 1.9, 0.016, 0.34, CF, [0, 0.08, 2.32]), 'Front splitter'); [-0.6, 0, 0.6].forEach(x => box(B, 0.01, 0.07, 0.3, CF, [x, 0.12, 2.3]));
   tag(rbox(B, 1.5, 0.025, 0.55, 0.01, CF, [0, 0.16, -2.18], [0.18, 0, 0]), 'Rear diffuser'); for (let i = -3; i <= 3; i++) box(B, 0.008, 0.14, 0.5, CF, [i * 0.2, 0.2, -2.2], [0.18, 0, 0]);
   tag(rbox(B, 1.28, 0.045, 0.045, 0.015, M.trim, [0, 0.894, 0.577]), 'Cowl panel');
   [1, -1].forEach(s => gapLine(B, Array.from({ length: 41 }, (_, i) => { const z = lerp(0.602, gOpenFront(0.624) - 0.004, i / 40); return [s * 0.624, gHoodY(0.624, z) - 0.005, z]; })));
@@ -1751,7 +1808,7 @@ function buildBodyGT3(C) {
   rbox(B, 0.4, 0.1, 0.5, 0.04, 'seat', [0.35, 0.24, -0.3]); rbox(B, 0.4, 0.62, 0.12, 0.05, 'seat', [0.35, 0.56, -0.58], [-0.12, 0, 0]); [0.155, 0.545].forEach(x => rbox(B, 0.04, 0.45, 0.4, 0.02, 'seat', [x, 0.42, -0.38]));
   rbox(B, 0.3, 0.16, 0.03, 0.03, 'blackP', [0.38, 0.78, 0.04], [0.35, 0, 0]); cylAlong(B, 0.02, 0.02, [0.38, 0.75, 0.15], [0.38, 0.78, 0.05], 'blackM', 8);
   rbox(B, 1.3, 0.24, 0.28, 0.04, CF, [0, 0.74, 0.29]);
-  const cage = [[[0.64, 0.18, 0.4], [0.62, 0.8, 0.15], [0.58, 1.08, -0.05], [0.56, 1.13, -0.7], [0.62, 0.7, -0.8], [0.64, 0.18, -0.85]], [[0.56, 1.13, -0.7], [0.3, 0.95, -1.6]], [[0.64, 0.18, -0.4], [0.63, 0.9, -0.85]]];
+  const cage = [[[0.64, 0.18, 0.4], [0.62, 0.8, 0.15], [0.58, 1.08, -0.05], [0.56, 1.13, -0.7], [0.62, 0.7, -0.8], [0.64, 0.18, -0.85]], [[0.56, 1.13, -0.7], [0.44, 0.9, -1.35], [0.36, 0.6, -1.6]], [[0.64, 0.18, -0.4], [0.6, 0.9, -0.76]]];
   [1, -1].forEach(s => cage.forEach(pts => tag(tube(B, pts.map(([x, y, z]) => [s * x, y, z]), 0.022, 'cage', 24, 8), 'Roll cage')));
   tag(cylX(B, 0.022, 1.12, 'cage', [0, 1.13, -0.7], 10), 'Roll cage'); tag(cylX(B, 0.022, 1.16, 'cage', [0, 1.08, -0.05], 10), 'Roll cage');
   // ---- engine bay & chassis ----
@@ -1759,7 +1816,7 @@ function buildBodyGT3(C) {
     tag(extrudeX(B, [[0.5, 0.34], ...Array.from({ length: 13 }, (_, i) => { const z = lerp(0.5, 2.0, i / 12); return [z, gHoodY(0.63, clamp(z, 0.602, 2.012)) - 0.035]; }), [2.0, 0.34], ...arcPts(1.36, 0.34, 0.46, 0, 180, 28)], 0.04, 'bay', 0, s * 0.76), 'Inner fender');
     tag(cyl(B, 0.085, 0.1, 0.26, 'bay', [s * 0.64, 0.65, 1.36], null, 24), 'Shock tower'); cyl(B, 0.065, 0.065, 0.02, 'blackM', [s * 0.64, 0.79, 1.36], null, 24);
     tag(cylAlong(B, 0.03, 0.03, [s * 0.72, 0.36, 1.37], [s * 0.64, 0.68, 1.36], 'red', 12), 'Coilover');
-    [1.36, -1.36].forEach(z => { const lw = mk(new THREE.CylinderGeometry(0.44, 0.44, 0.34, 28, 1, true, -0.4, 3.94), M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide })), [s * 0.85, z > 0 ? 0.34 : 0.355, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); });
+    [1.36, -1.36].forEach(z => { const lw = mk(new THREE.CylinderGeometry(0.44, 0.44, 0.34, 28, 1, true, -0.4, 3.94), M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide })), [s * 0.85, z > 0 ? 0.34 : 0.355, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); wellWall(B, s * 0.68, z > 0 ? 0.34 : 0.355, z, 0.44); });
     tag(box(B, 0.18, 0.08, 1.9, 'blackM', [s * 0.69, 0.19, -0.05]), 'Rocker (sill)');
     tag(box(B, 0.08, 0.1, 1.1, 'blackM', [s * 0.47, 0.23, 1.47]), 'Front subframe rail');
     tag(cylAlong(B, 0.018, 0.018, [s * 0.32, 0.25, 1.25], [s * 0.74, 0.25, 1.36], 'blackM', 8), 'Lower wishbone'); tag(cylAlong(B, 0.018, 0.018, [s * 0.32, 0.25, 1.55], [s * 0.74, 0.25, 1.36], 'blackM', 8), 'Lower wishbone');
@@ -1771,13 +1828,13 @@ function buildBodyGT3(C) {
   });
   tag(cylX(B, 0.032, 0.6, 'castAlu', [0, 0.3, 1.62], 16), 'Steering rack');
   tag(box(B, 1.44, 0.05, 0.08, 'blackM', [0, 0.72, 2.12]), 'Radiator support'); tag(box(B, 1.44, 0.06, 0.08, 'blackM', [0, 0.2, 2.12]), 'Radiator support'); [0.5, -0.5].forEach(x => box(B, 0.06, 0.48, 0.06, 'blackM', [x, 0.46, 2.12]));
-  tag(box(B, 1.42, 0.36, 0.03, 'bay', [0, 0.73, 0.46]), 'Firewall'); [1, -1].forEach(s => tag(box(B, 0.5, 0.34, 0.03, 'bay', [s * 0.46, 0.37, 0.5], [0.35, 0, 0]), 'Firewall'));
+  tag(box(B, 1.42, 0.36, 0.03, 'bay', [0, 0.73, 0.46]), 'Firewall'); [1, -1].forEach(s => tag(box(B, 0.57, 0.06, 0.12, 'bay', [s * 0.425, 0.54, 0.5]), 'Firewall')); [1, -1].forEach(s => tag(box(B, 0.5, 0.34, 0.03, 'bay', [s * 0.46, 0.37, 0.5], [0.35, 0, 0]), 'Firewall'));
   [1, -1].forEach(s => tag(box(B, 0.62, 0.03, 1.65, 'blackM', [s * 0.42, 0.165, -0.22]), 'Floor'));
   tag(box(B, 0.03, 0.32, 1.7, 'blackM', [0.115, 0.34, -0.3]), 'Driveshaft tunnel'); tag(box(B, 0.03, 0.32, 1.7, 'blackM', [-0.115, 0.34, -0.3]), 'Driveshaft tunnel'); tag(box(B, 0.26, 0.03, 1.7, 'blackM', [0, 0.515, -0.3]), 'Driveshaft tunnel');
   tag(box(B, 1.5, 0.03, 1.0, 'blackM', [0, 0.56, -1.75]), 'Rear floor');
   tag(rbox(B, 0.5, 0.28, 0.42, 0.04, 'blackM', [-0.42, 0.33, -0.86]), 'Fuel cell');
   transaxleCase(B, { ...GT3TX, extra(G0) { gearZ(G0, 0.07, 0.024, 'iron', [0, 0.33, -1.25], 40, 0.02); cylX(G0, 0.03, 0.4, 'steel', [0, 0.33, -1.25], 14); } }, '6-speed sequential transaxle', tag); tag(cylZ(B, 0.07, 0.12, 'castAlu', [0, 0.36, -1.15], 20), 'Transaxle');
-  tag(rbox(B, 0.36, 0.1, 0.3, 0.02, 'blackP', [-0.42, 0.63, -2.05]), 'Data logger box');
+  tag(rbox(B, 0.36, 0.1, 0.3, 0.02, 'blackP', [-0.42, 0.624, -2.05]), 'Data logger box');
   contactShadow(2.06, 4.8, -0.03);
 }
 function hoodGeoGT3() {
@@ -1819,13 +1876,13 @@ const GT3K = {
 
 function buildExtrasGT3(C, E) {
   const t = (o, n) => { o.userData.fixed = n; return o; };
-  t(rbox(C, 0.17, 0.1, 0.2, 0.01, 'blackP', [-0.45, 0.27, 0.27]), 'Fuse panel');
+  t(rbox(C, 0.17, 0.1, 0.2, 0.01, 'blackP', [-0.45, 0.27, 0.27]), 'Fuse panel'); t(box(C, 0.12, 0.05, 0.14, 'blackM', [-0.45, 0.2, 0.27]), 'Fuse panel bracket');
   t(box(C, 0.2, 0.012, 0.18, 'alu', [-0.42, 0.174, 0.05]), 'Battery tray');
   t(rbox(C, 0.2, 0.03, 0.22, 0.01, 'blackM', [-0.27, 0.545, 1.64]), 'Air box mount');
   buildV8Tank(C, GT3K);
   // headers -> side exits
   [1, -1].forEach(s => { t(tube(C, [[s * 0.4, 0.23, 0.86], [s * 0.6, 0.22, 0.74], [s * 0.82, 0.2, 0.45], [s * 0.86, 0.2, -0.2], [s * 0.88, 0.2, -0.7], [s * 0.93, 0.2, -0.88]], 0.034, 'steel', 60, 10), `Side exhaust (bank ${s === ENG.bank1 ? 1 : 2})`); });
-  t(rbox(C, 0.1, 0.08, 0.22, 0.02, 'blackM', [0.56, 0.66, 0.72]), 'Brake bias reservoir');
+  t(rbox(C, 0.1, 0.08, 0.22, 0.02, 'blackM', [0.6, 0.66, 0.585]), 'Brake bias reservoir');
 }
 function onJobGT3(j) {
   const tx = TX.raceNo; if (!tx) return; const c = tx.image, g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
@@ -1930,7 +1987,7 @@ function buildBodyZR1(C) {
     // side air intake ahead of the rear wheel: flush dark opening that follows the body side, grille inset, carbon lip
     tag(sidePatch(B, prof, s, 0.5, 0.74, -0.95, -0.57, std({ color: 0x08090a, roughness: 0.85, side: THREE.DoubleSide }), 0.003), 'Side air intake');
     sidePatch(B, prof, s, 0.53, 0.71, -0.92, -0.6, std({ map: TX.grille, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide }), 0.0045);
-    tag(tube(B, Array.from({ length: 13 }, (_, i) => { const z = lerp(-1.0, -0.54, i / 12); return [s * (profSideX(prof, 0.48, z) + 0.012), 0.48, z]; }), 0.012, CF, 24, 8), 'Intake splitter');
+    tag(tube(B, Array.from({ length: 13 }, (_, i) => { const z = lerp(-0.965, -0.54, i / 12); return [s * (profSideX(prof, 0.48, z) + 0.012), 0.48, z]; }), 0.012, CF, 24, 8), 'Intake splitter');
     // mirror
     const mr = rbox(B, 0.07, 0.075, 0.17, 0.03, 'paint', [s * 0.94, 0.92, 0.72], [0, s * 0.2, 0]); tag(mr, 'Mirror'); cylAlong(B, 0.01, 0.01, [s * 0.76, 0.88, 0.78], [s * 0.92, 0.91, 0.74], M.trim, 6);
     // headlights: slim units laid along the front fender tops, each segment tilted to the surface
@@ -1959,30 +2016,31 @@ function buildBodyZR1(C) {
   [1, -1].forEach(s => gapLine(B, Array.from({ length: 33 }, (_, i) => { const z = lerp(-0.628, -1.926, i / 32); return [s * 0.544, engLidY(0.544, Math.max(z, -1.922)) - 0.005, z]; })));
   gapLine(B, Array.from({ length: 33 }, (_, i) => { const x = lerp(-0.544, 0.544, i / 32); return [x, engLidY(x, -1.922) - 0.005, -1.926]; }));
   tag(cylX(B, 0.008, 1.44, M.trim, [0, 0.975, -0.617], 8), 'Rear window molding');
-  tag(box(B, 1.7, 0.014, 0.24, CF, [0, 0.13, 2.22]), 'Front splitter');
+  tag(box(B, 1.7, 0.014, 0.24, CF, [0, 0.181, 2.22]), 'Front splitter');
   tag(extrudeX(B, [[-1.98, 0.975], [-2.22, 0.99], [-2.3, 1.05], [-2.27, 0.99], [-2.2, 0.965]], 1.5, P, 0.004), 'Ducktail spoiler');
   tag(rbox(B, 1.2, 0.025, 0.42, 0.01, CF, [0, 0.2, -2.18], [0.2, 0, 0]), 'Rear diffuser'); for (let i = -2; i <= 2; i++) box(B, 0.008, 0.12, 0.38, CF, [i * 0.18, 0.23, -2.2], [0.2, 0, 0]);
   mk(new THREE.PlaneGeometry(0.3, 0.15), std({ map: TX.plate, roughness: 0.5 }), [0, 0.55, -2.4101], [0, PI, 0], B, false);
   // interior
   [0.34, -0.34].forEach(x => { rbox(B, 0.44, 0.1, 0.48, 0.04, 'seat', [x, 0.27, 0.0]); rbox(B, 0.44, 0.55, 0.12, 0.05, 'seat', [x, 0.56, -0.3], [-0.22, 0, 0]); });
-  rbox(B, 1.25, 0.2, 0.32, 0.05, 'blackP', [0, 0.72, 0.68]); rbox(B, 0.3, 0.13, 0.03, 0.03, 'blackP', [0.34, 0.75, 0.42], [0.4, 0, 0]);
-  rbox(B, 0.22, 0.18, 1.0, 0.04, 'blackP', [0, 0.3, 0.2]);
+  rbox(B, 1.25, 0.2, 0.32, 0.05, 'blackP', [0, 0.72, 0.68]); rbox(B, 0.3, 0.13, 0.03, 0.03, 'blackP', [0.34, 0.75, 0.42], [0.4, 0, 0]); cylAlong(B, 0.02, 0.02, [0.34, 0.752, 0.43], [0.34, 0.7, 0.56], 'blackP', 10); // steering column
+  tag(box(B, 1.4, 0.64, 0.03, 'blackM', [0, 0.5, 0.85]), 'Front bulkhead (dash panel)');
+  rbox(B, 0.3, 0.2, 1.0, 0.04, 'blackP', [0, 0.27, 0.2]);
   // ---- chassis, frunk tub and engine bay ----
   [1, -1].forEach(s => {
-    [1.36, -1.36].forEach(z => { const lw = mk(new THREE.CylinderGeometry(z > 0 ? 0.42 : 0.44, z > 0 ? 0.42 : 0.44, z > 0 ? 0.3 : 0.37, 28, 1, true, -0.4, 3.94), M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide })), [s * (z > 0 ? 0.815 : 0.8), z > 0 ? 0.336 : 0.353, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); });
+    [1.36, -1.36].forEach(z => { const lw = mk(new THREE.CylinderGeometry(z > 0 ? 0.42 : 0.44, z > 0 ? 0.42 : 0.44, z > 0 ? 0.3 : 0.37, 28, 1, true, -0.4, 3.94), M.well || (M.well = std({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide })), [s * (z > 0 ? 0.815 : 0.8), z > 0 ? 0.336 : 0.353, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); wellWall(B, s * (z > 0 ? 0.665 : 0.615), z > 0 ? 0.336 : 0.353, z, z > 0 ? 0.42 : 0.44); });
     tag(box(B, 0.24, 0.08, 1.95, 'blackM', [s * 0.72, 0.19, 0.0]), 'Rocker (sill)');
     tag(box(B, 0.03, 0.42, 1.25, 'bay', [s * 0.6, 0.66, -1.28]), 'Engine bay side wall');
     tag(cylAlong(B, 0.018, 0.018, [s * 0.3, 0.25, 1.2], [s * 0.7, 0.25, 1.36], 'blackM', 8), 'Lower wishbone'); tag(cylAlong(B, 0.018, 0.018, [s * 0.3, 0.25, 1.52], [s * 0.7, 0.25, 1.36], 'blackM', 8), 'Lower wishbone');
     tag(cylAlong(B, 0.03, 0.03, [s * 0.7, 0.36, 1.37], [s * 0.6, 0.62, 1.34], 'red', 12), 'Coilover');
     tag(cylAlong(B, 0.018, 0.018, [s * 0.32, 0.22, -1.42], [s * 0.7, 0.26, -1.36], 'blackM', 8), 'Rear wishbone'); tag(cylAlong(B, 0.018, 0.018, [s * 0.32, 0.22, -1.62], [s * 0.7, 0.26, -1.36], 'blackM', 8), 'Rear wishbone');
     tag(cylAlong(B, 0.03, 0.03, [s * 0.7, 0.4, -1.38], [s * 0.56, 0.74, -1.3], 'red', 12), 'Coilover');
-    tag(cylAlong(B, 0.025, 0.025, [s * 0.22, 0.353, -1.36], [s * 0.66, 0.353, -1.36], 'steel', 10), 'Halfshaft');
+    tag(cylAlong(B, 0.025, 0.025, [s * 0.22, 0.353, -1.36], [s * 0.66, 0.353, -1.36], 'steel', 10), 'Halfshaft'); tag(cylAlong(B, 0.046, 0.034, [s * 0.205, 0.353, -1.36], [s * 0.3, 0.353, -1.36], 'rubber', 16), 'Inner CV boot');
     tag(box(B, 0.04, 0.22, 0.8, 'blackM', [s * 0.56, 0.47, 1.45]), 'Front compartment wall');
-    tag(tube(B, [[s * 0.25, 0.3, 1.74], [s * 0.2, 0.2, 1.5], [s * 0.12, 0.2, 0.6], [s * 0.12, 0.2, -0.3], [s * 0.15, 0.32, -0.56]], 0.022, 'alu', 60, 10), 'Coolant pipe (front radiator to engine)');
+    tag(tube(B, [[s * 0.25, 0.3, 1.74], [s * 0.2, 0.2, 1.5], [s * 0.12, 0.2, 0.6], [s * 0.12, 0.2, -0.3], [s * 0.15, 0.32, -0.56], [s * 0.15, 0.346, -0.566]], 0.022, 'alu', 60, 10), 'Coolant pipe (front radiator to engine)');
   });
   tag(box(B, 1.12, 0.03, 0.77, 'blackP', [0, 0.36, 1.435]), 'Front trunk tub'); tag(box(B, 1.12, 0.3, 0.03, 'blackP', [0, 0.5, 1.82]), 'Front trunk tub'); tag(box(B, 1.12, 0.3, 0.03, 'blackP', [0, 0.5, 1.05]), 'Front trunk tub');
-  tag(cylX(B, 0.03, 0.6, 'castAlu', [0, 0.3, 1.62], 16), 'Steering rack');
-  tag(box(B, 1.3, 0.05, 0.07, 'blackM', [0, 0.53, 2.12]), 'Radiator support'); tag(box(B, 1.3, 0.05, 0.07, 'blackM', [0, 0.2, 2.12]), 'Radiator support');
+  tag(cylX(B, 0.03, 0.6, 'castAlu', [0, 0.316, 1.62], 16), 'Steering rack');
+  tag(box(B, 1.684, 0.05, 0.07, 'blackM', [0, 0.53, 2.12]), 'Radiator support'); tag(box(B, 1.422, 0.05, 0.07, 'blackM', [0, 0.2, 2.12]), 'Radiator support');
   tag(box(B, 1.16, 0.62, 0.03, 'bay', [0, 0.67, -0.55]), 'Bulkhead (cabin rear wall)');
   tag(box(B, 1.16, 0.3, 0.03, 'bay', [0, 0.8, -1.97]), 'Engine bay rear wall');
   [1, -1].forEach(s => tag(box(B, 0.5, 0.03, 1.55, 'blackM', [s * 0.38, 0.165, 0.22]), 'Floor'));
@@ -2017,7 +2075,7 @@ function definePartsZR1() {
     const sd = s > 0 ? 'l' : 'r', b = s === ENG.bank1 ? 1 : 2, T = [s * 0.43, 0.52, -1.38];
     part('turbo_' + sd, { n: `Turbocharger, bank ${b} (${s > 0 ? 'driver' : 'passenger'})`, sku: 'turbo', sys: 'Fuel & air', par: 'C', p: T, bay: true, req: ['chargepipe_' + sd, ...(s > 0 ? ['intake_tube'] : [])], dir: [s * 0.4, 1, 0], steth: 'turbo',
       bolts: [[s * -0.04, -0.07, 0.05, 0, -1, 0, 1], [s * -0.04, -0.07, -0.05, 0, -1, 0, 1], [0, 0.0, 0.1, 0, 0, 1, 1]],
-      build(g) { lathe(g, [[0.02, -0.05], [0.07, -0.04], [0.085, -0.01], [0.075, 0.02], [0.04, 0.03], [0.03, 0.06]], 'castAlu', [0, 0.02, 0.06], [PI / 2, 0, 0], 28); torus(g, 0.07, 0.018, 'castAlu', [0, 0.02, 0.06], [0, 0, 0], 28, 10, PI * 1.6);
+      build(g) { box(g, 0.1, 0.012, 0.13, 'rust', [s * -0.04, -0.064, 0]); cylZ(g, 0.014, 0.018, 'castAlu', [0, 0, 0.092], 12); lathe(g, [[0.02, -0.05], [0.07, -0.04], [0.085, -0.01], [0.075, 0.02], [0.04, 0.03], [0.03, 0.06]], 'castAlu', [0, 0.02, 0.06], [PI / 2, 0, 0], 28); torus(g, 0.07, 0.018, 'castAlu', [0, 0.02, 0.06], [0, 0, 0], 28, 10, PI * 1.6);
         cylZ(g, 0.035, 0.06, 'steel', [0, 0.02, -0.005], 20); lathe(g, [[0.02, -0.04], [0.065, -0.03], [0.075, 0.0], [0.06, 0.03], [0.03, 0.04]], 'rust', [0, 0.02, -0.07], [PI / 2, 0, 0], 28); torus(g, 0.06, 0.02, 'rust', [0, 0.02, -0.07], [0, 0, 0], 28, 10, PI * 1.6);
         cylAlong(g, 0.032, 0.032, [0, 0.07, 0.06], [0, 0.11, 0.06], 'castAlu', 16); cylAlong(g, 0.035, 0.035, [0, -0.04, -0.07], [0, -0.09, -0.1], 'rust', 16); rbox(g, 0.04, 0.025, 0.025, 0.006, 'blackP', [s * 0.07, 0.05, 0.0]); cylAlong(g, 0.005, 0.005, [s * 0.07, 0.04, 0.0], [s * 0.06, -0.02, -0.05], 'steel', 6); } });
     const top = [s * 0.16, 0.9, -1.0], start = [T[0], T[1] + 0.13, T[2] + 0.06];
@@ -2040,7 +2098,7 @@ const ZR1K = {
   plenumReq: ['chargepipe_r'], tenArm: [0.06, 0.05], wpOut: [-0.09, -0.1], starterP: [-0.27, -0.13, -0.22], filterM: 'blackP', acLift: false,
   plenumExtra(g) { [1, -1].forEach(s => { rbox(g, 0.1, 0.07, 0.42, 0.02, 'blackM', [s * 0.07, 0.1, 0], null); for (let i = 0; i < 6; i++) box(g, 0.004, 0.06, 0.4, 'alu', [s * 0.07 + (i - 2.5) * 0.014, 0.105, 0]); }); },
   collector: s => [s * 0.39, 0.06, -0.3], exM: 'rust', exReq: s => ['turbo_' + (s > 0 ? 'l' : 'r')],
-  tank: { p: [-0.46, 0.72, -0.75], r: 0.075, h: 0.26, bay: true, lines: [[[-0.46, 0.6, -0.75], [-0.49, 0.4, -0.88], [-0.35, 0.25, -0.97]], [[-0.42, 0.82, -0.8], [-0.3, 0.74, -0.84], [-0.22, 0.6, -0.88]]] },
+  tank: { p: [-0.46, 0.72, -0.75], r: 0.075, h: 0.26, bay: true, lines: [[[-0.46, 0.6, -0.75], [-0.49, 0.4, -0.88], [-0.35, 0.25, -0.97], [-0.284, 0.24, -0.97]], [[-0.42, 0.82, -0.8], [-0.3, 0.74, -0.84], [-0.22, 0.6, -0.88], [-0.22, 0.6, -0.863]]] },
   coverIdler: [0.17, 0.3], flex: { name: 'Flywheel / flexplate', flywheel: true, r: 0.12, bolts: 8, req: ['dual_clutch'] },
 };
 function buildExtrasZR1(C, E) {
@@ -2410,18 +2468,18 @@ function defineEngineInternals(K) {
         [1, 2, 3, 4, 5, 6].forEach(c => { const s = c <= 3 ? -1 : 1; cyl(g, 0.012, 0.012, 0.008, 'castAlu', [s * 0.055, 0.343, ENG.cz[c]], null, 16); rbox(g, 0.044, 0.008, 0.04, 0.003, 'castAlu', [s * 0.072, 0.343, ENG.cz[c]]); });
         rbox(g, 0.05, 0.04, 0.07, 0.008, 'castAlu', [-0.06, 0.315, 0.255]);
         [-0.04, 0.04].forEach(x => cylZ(g, 0.011, 0.04, 'castAlu', [x, 0.3, -0.27], 12));
-        tube(g, [[-0.04, 0.3, -0.29], [-0.08, 0.34, -0.33], [-0.18, 0.34, -0.38]], 0.012, 'hose', 20, 8); tube(g, [[0.04, 0.3, -0.29], [0.1, 0.33, -0.34], [0.2, 0.34, -0.38]], 0.012, 'hose', 20, 8);
+        [-1, 1].forEach(s => tube(g, [[s * 0.04, 0.3, -0.29], [s * 0.08, 0.34, -0.33], [s * 0.18, 0.35, -0.42], [s * 0.2, 0.36, -0.52], [s * 0.2, 0.36, -0.598]], 0.012, 'hose', 32, 8)); // heater hoses to the firewall
         mergeMeshes(g);
       } });
   }
   // --- wiring harness (fuel-injected engines) ---
   if (K.harness !== false) part('harness', { n: K.harnessName || 'Engine wiring harness', sku: 'harness', sys: 'Electrical', par: 'E', p: [0, 0, 0], bay: true, tool: 'hand', dir: [0, 1, 0],
     build(g) {
-      if (isV6) [1, -1].forEach(s => { tube(g, [[s * 0.12, 0.4, 0.26], [s * 0.13, 0.416, 0.1], [s * 0.135, 0.416, -0.1], [s * 0.11, 0.39, -0.3], [s * 0.06, 0.32, -0.36]], 0.008, 'blackP', 30, 6); [0.15, -0.0, -0.15].forEach(z => rbox(g, 0.018, 0.012, 0.022, 0.003, 'darkP', [s * 0.132, 0.41, z])); });
-      else if (v8) EI.banks.forEach(b => { const s = b.s; tube(g, [[s * 0.155, 0.37, 0.27], [s * 0.158, 0.372, 0.1], [s * 0.158, 0.372, -0.12], [s * 0.14, 0.35, -0.3]], 0.007, 'blackP', 24, 6); [0.12, -0.05].forEach(z => rbox(g, 0.016, 0.012, 0.02, 0.003, 'darkP', [s * 0.157, 0.375, z])); });
+      if (isV6) [1, -1].forEach(s => { tube(g, [[s * 0.122, 0.372, 0.258], [s * 0.12, 0.4, 0.24], [s * 0.13, 0.416, 0.1], [s * 0.135, 0.416, -0.1], [s * 0.11, 0.39, -0.3], [s * 0.07, 0.336, -0.335]], 0.008, 'blackP', 30, 6); [0.15, -0.0, -0.15].forEach(z => rbox(g, 0.018, 0.012, 0.022, 0.003, 'darkP', [s * 0.132, 0.41, z])); });
+      else if (v8) EI.banks.forEach(b => { const s = b.s; tube(g, [[s * 0.156, 0.348, 0.245], [s * 0.157, 0.366, 0.18], [s * 0.158, 0.372, 0.1], [s * 0.158, 0.372, -0.12], [s * 0.148, 0.355, -0.24], [s * 0.145, 0.336, -0.282]], 0.007, 'blackP', 30, 6); [0.12, -0.05].forEach(z => rbox(g, 0.016, 0.012, 0.02, 0.003, 'darkP', [s * 0.157, 0.375, z])); });
       else if (K.harnessBuild) K.harnessBuild(g);
-      else EI.banks.forEach(b => { const p = z => BP(b, -HW - 0.012, EI.headTop + 0.01, z); tube(g, [p(EI.zF - 0.01), p(0.08), p(-0.1), p(EI.zR + 0.02)], 0.007, 'blackP', 24, 6); [0.1, -0.06].forEach(z => rbox(g, 0.018, 0.014, 0.022, 0.003, 'darkP', p(z))); });
-      if (oldFam) rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [isV6 ? 0.06 : 0.12, isV6 ? 0.32 : 0.35, isV6 ? -0.36 : -0.31]);
+      else EI.banks.forEach(b => { const p = z => BP(b, -HW + 0.003, EI.headTop + 0.004, z); tube(g, [p(EI.zF - 0.03), p(0.08), p(-0.1), p(EI.zR + 0.04)], 0.007, 'blackP', 24, 6); [0.1, -0.06].forEach(z => rbox(g, 0.018, 0.014, 0.022, 0.003, 'darkP', p(z))); });
+      if (oldFam) rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [isV6 ? 0.06 : 0.125, isV6 ? 0.32 : 0.334, isV6 ? -0.36 : -0.292]);
       mergeMeshes(g);
     } });
   // --- per bank: head, gasket, valvetrain ---
@@ -2846,11 +2904,12 @@ function updateJack() {
 
 // ===== Mustang: 5-speed automatic (engine space; lowers on a transmission jack) =====
 function defineTransAuto(T = {}) {
-  const zB = EI.zR - 0.004, ds = T.ds || [[0, 0.418, -0.04], [0, 0.362, -1.17]], f = ds[0], r = ds[1], dl = V(...r).sub(V(...f)).normalize();
+  // the case is drawn for a bell face at z -0.289 and slid along the crank axis so the bell meets this engine's rear face
+  const dzT = (EI.zR - 0.004) - (-0.289), zB = -0.289, ds = T.ds || [[0, 0.418, -0.04], [0, 0.362, -1.17]], f = ds[0], r = ds[1], dl = V(...r).sub(V(...f)).normalize();
   part('driveshaft', { n: T.dsName || 'Driveshaft', sku: 'driveshaft', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
-    bolts: [0, 1, 2, 3].map(i => { const a = i * PI / 2 + PI / 4; return [r[0] + Math.cos(a) * 0.045, r[1] - 0.002 + Math.sin(a) * 0.045, r[2] - 0.035, 0, 0, 1, 0.75]; }),
-    build(g) { cylAlong(g, T.dsR || 0.038, T.dsR || 0.038, f, r, 'steel', 18); [dzAdd(f, [dl.x, dl.y, dl.z], 0.02), dzAdd(r, [dl.x, dl.y, dl.z], -0.02)].forEach((p, i) => { cylZ(g, 0.03, 0.04, 'steel', p, 16); cylZ(g, 0.052, 0.012, 'steel', [p[0], p[1], p[2] + (i ? -0.012 : 0.0)], 20); }); cylZ(g, 0.024, 0.05, 'zinc', [f[0], f[1] + 0.002, f[2] + 0.055], 16); mergeMeshes(g); } });
-  part('trans', { n: T.name || 'Automatic transmission (5-speed)', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, req: T.req || ['driveshaft', 'starter', 'cat_1', 'cat_2'], swing: { p: [0, -0.4, -0.18], r: [0, 0, 0] }, openLabel: ['Bolted to engine', 'Lowered on jack'], dir: [0, -1, 0],
+    bolts: [0, 1, 2, 3].map(i => { const a = i * PI / 2 + PI / 4; return [r[0] + Math.cos(a) * 0.04, r[1] + Math.sin(a) * 0.04, r[2] - 0.02 * dl.z - 0.006, 0, 0, 1, 0.75]; }), // flange bolts, heads on the driveshaft side
+    build(g) { cylAlong(g, T.dsR || 0.038, T.dsR || 0.038, f, r, 'steel', 18); [dzAdd(f, [dl.x, dl.y, dl.z], 0.02), dzAdd(r, [dl.x, dl.y, dl.z], -0.02)].forEach((p, i) => { cylZ(g, 0.03, 0.04, 'steel', p, 16); cylZ(g, 0.052, 0.012, 'steel', [p[0], p[1], p[2] + (i ? -0.012 : 0.0)], 20); }); cylZ(g, 0.024, 0.09, 'zinc', [f[0], f[1] + 0.002, f[2] + 0.044], 16); mergeMeshes(g); } });
+  part('trans', { n: T.name || 'Automatic transmission (5-speed)', sys: 'Transmission', par: 'E', p: [0, 0, dzT], lift: true, req: T.req || ['driveshaft', 'starter', 'cat_1', 'cat_2'], swing: { p: [0, -0.4, -0.18], r: [0, 0, 0] }, openLabel: ['Bolted to engine', 'Lowered on jack'], dir: [0, -1, 0],
     bolts: Array.from({ length: 8 }, (_, i) => { const a = i / 8 * PI * 2 + 0.2; return [Math.cos(a) * 0.2, Math.sin(a) * 0.2, zB - 0.016, 0, 0, -1, 0.95]; }),
     build(g) {
       const sh = [[0.214, zB], [0.214, zB - 0.012], [0.205, zB - 0.02], [0.19, zB - 0.09], [0.16, zB - 0.16], [0.135, -0.46], [0.128, -0.52], [0.125, -0.7], [0.118, -0.9], [0.1, -0.94], [0.078, -0.97], [0.072, -1.15], [0.066, -1.2]];
@@ -2863,7 +2922,7 @@ function defineTransAuto(T = {}) {
       [-1, 1].forEach(s => rbox(g, 0.016, 0.012, 0.38, 0.003, 'castAlu', [s * 0.1, -0.116, -0.715]));
       rbox(g, 0.2, 0.006, 0.36, 0.003, M.jacket, [0, -0.112, -0.715]);
       cylAlong(g, 0.008, 0.008, [0.12, 0.02, -0.6], [0.15, 0.03, -0.6], 'steel', 10); cylAlong(g, 0.008, 0.008, [0.118, -0.02, -0.64], [0.15, -0.02, -0.64], 'steel', 10);
-      rbox(g, 0.02, 0.03, 0.04, 0.005, 'blackP', [-0.13, -0.02, -0.66]); const lv = rbox(g, 0.008, 0.06, 0.012, 0.003, 'steel', [-0.135, -0.05, -0.74]); lv.rotation.x = 0.4;
+      rbox(g, 0.02, 0.03, 0.04, 0.005, 'blackP', [-0.13, -0.02, -0.66]); const lv = rbox(g, 0.008, 0.06, 0.012, 0.003, 'steel', [-0.135, -0.045, -0.672]); lv.rotation.x = 0.4;
       cylZ(g, 0.04, 0.03, 'rubber', [0, 0, -1.215], 20); cylZ(g, 0.018, 0.03, 'steel', [0, 0, -1.235], 12);
       rbox(g, 0.12, 0.03, 0.06, 0.008, 'rubber', [0, -0.085, -1.08]);
       mergeMeshes(g);
@@ -2873,8 +2932,8 @@ function defineTransAuto(T = {}) {
     build(g) {
       const prof = [[0.02, 0.0], [0.05, 0.004], [0.1, 0.006], [0.122, 0.015], [0.129, 0.04], [0.127, 0.07], [0.112, 0.09], [0.07, 0.097], [0.035, 0.1], [0.03, 0.12], [0.026, 0.12]];
       lathe(g, prof, 'steel', [0, 0, -0.318], [-PI / 2, 0, 0], 48);
-      for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + 0.5; cylZ(g, 0.008, 0.012, 'zinc', [Math.cos(a) * 0.115, Math.sin(a) * 0.115, -0.31], 8); }
-      cylZ(g, 0.012, 0.012, 'steel', [0, 0, -0.31], 12); torus(g, 0.1, 0.004, 'steel', [0, 0, -0.392], null, 40, 4);
+      for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + 0.5; cylZ(g, 0.008, 0.028, 'zinc', [Math.cos(a) * 0.115, Math.sin(a) * 0.115, -0.318], 8); } // drive lugs: shell face to the flexplate
+      cylZ(g, 0.012, 0.012, 'steel', [0, 0, -0.31], 12); torus(g, 0.113, 0.004, 'steel', [0, 0, -0.408], null, 40, 4);
       mergeMeshes(g);
     } });
   part('trans_pump', { n: 'Front pump & stator support', sku: 'trans_pump', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['torque_converter'], dir: [0, 0, 1],
@@ -2949,14 +3008,14 @@ function defineTransGT3() {
     } });
   part('clutch', { n: 'Multi-plate race clutch', sku: 'clutch', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['bellhousing'], dir: [0, 0, -1], anim: 'crank',
     bolts: Array.from({ length: 6 }, (_, i) => { const a = i / 6 * PI * 2; return [Math.cos(a) * 0.098, Math.sin(a) * 0.098, zB - 0.076, 0, 0, -1, 0.6]; }),
-    build(g) { const z0 = zB - 0.03; clutchPack(g, 0.035, 0.088, z0 - 0.004, 9, 0.0042, carbonMat(), 'steel'); mk(new THREE.CylinderGeometry(0.104, 0.104, 0.045, 36, 1, true), M.castAluDS, [0, 0, z0 - 0.02], [PI / 2, 0, 0], g); annulus(g, 0.03, 0.105, 0.008, 'steel', [0, 0, z0 - 0.046], 36); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; cylZ(g, 0.011, 0.01, 'steel', [Math.cos(a) * 0.098, Math.sin(a) * 0.098, z0 - 0.052], 10); } cylZ(g, 0.025, 0.02, 'journal', [0, 0, z0 - 0.06], 16); mergeMeshes(g); } });
+    build(g) { const z0 = zB - 0.03; clutchPack(g, 0.035, 0.088, z0 - 0.004, 9, 0.0042, carbonMat(), 'steel'); mk(new THREE.CylinderGeometry(0.104, 0.104, 0.045, 36, 1, true), M.castAluDS, [0, 0, z0 - 0.02], [PI / 2, 0, 0], g); annulus(g, 0.03, 0.105, 0.008, 'steel', [0, 0, z0 - 0.046], 36); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; cylZ(g, 0.011, 0.01, 'steel', [Math.cos(a) * 0.098, Math.sin(a) * 0.098, z0 - 0.052], 10); } cylZ(g, 0.032, 0.02, 'journal', [0, 0, z0 - 0.06], 16); mergeMeshes(g); } });
   part('gearbox_cover', { n: 'Gearbox rear cover', sku: 'gearbox_cover', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, 0, -1], bolts: coverBolts(GT3TX, 8), build: rearCover(GT3TX, g => cylZ(g, 0.03, 0.03, 'castAlu', [0, 0.33, -1.77], 16)) });
   part('gearbox_sump', { n: 'Gearbox sump plate', sku: 'gearbox_sump', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
     bolts: [-1.27, -1.48, -1.69].flatMap(z => [-1, 1].map(s => [s * 0.17, 0.222, z, 0, -1, 0, 0.75])),
     build(g) { rbox(g, 0.39, 0.01, 0.52, 0.004, 'castAlu', [0, 0.232, -1.478]); rbox(g, 0.34, 0.03, 0.46, 0.01, 'castAlu', [0, 0.215, -1.478]); for (let i = -3; i <= 3; i++) box(g, 0.006, 0.01, 0.42, 'castAlu', [i * 0.045, 0.199, -1.478]); cyl(g, 0.01, 0.01, 0.008, 'steel', [0.08, 0.198, -1.6], null, 6); mergeMeshes(g); } });
   part('shift_actuator', { n: 'Paddle-shift actuator', sku: 'shift_actuator', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'ratchet', dir: [1, 0, 0], meter: 'solenoid',
     bolts: [[0.215, 0.47, -1.42, 1, 0, 0, 0.7], [0.215, 0.47, -1.56, 1, 0, 0, 0.7], [0.215, 0.43, -1.49, 1, 0, 0, 0.7]],
-    build(g) { rbox(g, 0.012, 0.07, 0.17, 0.004, 'castAlu', [0.206, 0.45, -1.49]); cylZ(g, 0.024, 0.15, 'alu', [0.235, 0.47, -1.49], 18); cylZ(g, 0.008, 0.06, 'journal', [0.235, 0.47, -1.4], 10); rbox(g, 0.024, 0.024, 0.03, 0.004, 'blackP', [0.235, 0.5, -1.56]); tube(g, [[0.235, 0.51, -1.56], [0.25, 0.53, -1.4], [0.24, 0.5, -1.2]], 0.004, 'hose', 16, 6); mergeMeshes(g); } });
+    build(g) { rbox(g, 0.012, 0.07, 0.17, 0.004, 'castAlu', [0.206, 0.45, -1.49]); cylZ(g, 0.024, 0.15, 'alu', [0.235, 0.47, -1.49], 18); cylZ(g, 0.024, 0.004, 'alu', [0.235, 0.47, -1.413], 18); cylZ(g, 0.008, 0.06, 'journal', [0.235, 0.47, -1.4], 10); rbox(g, 0.024, 0.024, 0.03, 0.004, 'blackP', [0.235, 0.5, -1.56]); tube(g, [[0.235, 0.51, -1.56], [0.25, 0.53, -1.4], [0.24, 0.51, -1.25], [0.206, 0.5, -1.212]], 0.004, 'hose', 20, 6); mergeMeshes(g); } });
   part('selector', { n: 'Selector barrel & shift forks', sku: 'selector', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'hand', req: ['gearbox_cover', 'shift_actuator', 'gearbox_sump'], dir: [0, 0, -1],
     build(g) { cylZ(g, 0.024, 0.46, 'journal', [0.12, 0.47, -1.475], 24); for (let i = 0; i < 3; i++) torus(g, 0.0242, 0.003, 'iron', [0.12, 0.47, -1.32 - i * 0.12], null, 24, 4); [-1.34, -1.47, -1.6].forEach(z => { rbox(g, 0.13, 0.012, 0.01, 0.003, 'steel', [0.055, 0.42, z]); torus(g, 0.036, 0.004, 'steel', [0, 0.33, z], null, 24, 6, PI); }); cylZ(g, 0.007, 0.46, 'steel', [0.06, 0.445, -1.475], 10); mergeMeshes(g); } });
   part('gear_cluster', { n: 'Gear cluster (6 speeds)', sku: 'gear_cluster', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'hand', req: ['selector'], dir: [0, 0, -1], heavy: true,
@@ -2978,7 +3037,7 @@ function defineTransZR1() {
     build(g) { rbox(g, 0.46, 0.01, 0.54, 0.004, 'castAlu', [0, 0.247, -1.715]); rbox(g, 0.42, 0.05, 0.5, 0.012, 'castAlu', [0, 0.222, -1.715]); for (let i = -4; i <= 4; i++) box(g, 0.006, 0.01, 0.46, 'castAlu', [i * 0.045, 0.196, -1.715]); cyl(g, 0.01, 0.01, 0.008, 'steel', [0.1, 0.196, -1.8], null, 6); mergeMeshes(g); } });
   part('mechatronic', { n: 'Mechatronic unit (TCM & valve body)', sku: 'mechatronic', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['dct_pan'], dir: [0, -1, 0], meter: 'solenoid',
     bolts: [-1.55, -1.65, -1.75, -1.85].flatMap(z => [-1, 1].map(s => [s * 0.15, 0.262, z, 0, -1, 0, 0.6])),
-    build(g) { rbox(g, 0.36, 0.035, 0.4, 0.006, 'castAlu', [0, 0.29, -1.7]); rbox(g, 0.16, 0.02, 0.18, 0.004, 'blackP', [-0.08, 0.267, -1.64]); for (let i = 0; i < 6; i++) cyl(g, 0.009, 0.009, 0.018, 'blackP', [0.06 + (i % 3) * 0.035, 0.268, -1.58 - Math.floor(i / 3) * 0.18], null, 12); for (let i = 0; i < 10; i++) rbox(g, 0.02 + (i % 3) * 0.012, 0.006, 0.014, 0.002, 'castAlu', [-0.14 + (i % 5) * 0.07, 0.271, -1.76 - Math.floor(i / 5) * 0.06]); rbox(g, 0.04, 0.02, 0.03, 0.004, 'blackP', [0.17, 0.28, -1.52]); mergeMeshes(g); } });
+    build(g) { rbox(g, 0.36, 0.035, 0.4, 0.006, 'castAlu', [0, 0.29, -1.7]); rbox(g, 0.16, 0.02, 0.18, 0.004, 'blackP', [-0.08, 0.267, -1.64]); for (let i = 0; i < 6; i++) cyl(g, 0.009, 0.009, 0.024, 'blackP', [0.06 + (i % 3) * 0.035, 0.271, -1.58 - Math.floor(i / 3) * 0.18], null, 12); for (let i = 0; i < 10; i++) rbox(g, 0.02 + (i % 3) * 0.012, 0.006, 0.014, 0.002, 'castAlu', [-0.14 + (i % 5) * 0.07, 0.271, -1.76 - Math.floor(i / 5) * 0.06]); rbox(g, 0.04, 0.02, 0.03, 0.004, 'blackP', [0.17, 0.28, -1.52]); mergeMeshes(g); } });
   part('gearbox_cover', { n: 'Transaxle rear cover', sku: 'gearbox_cover', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, dir: [0, 0, -1], bolts: coverBolts(ZR1TX, 10), build: rearCover(ZR1TX, g => { cylZ(g, 0.05, 0.03, 'castAlu', [0, 0.45, -2.03], 20); }) });
   part('gear_cluster', { n: 'Gear shafts (odd & even, 8 speeds)', sku: 'gear_cluster', sys: 'Transmission', par: 'C', p: [0, 0, 0], lift: true, tool: 'hand', req: ['gearbox_cover', 'mechatronic'], dir: [0, 0, -1], heavy: true,
     build(g) {
@@ -3005,7 +3064,7 @@ function defineTransPDK(T = {}) {
       [-1, 1].forEach(s => { rbox(g, 0.01, hgt, zC - zT, 0.003, m, [s * (w / 2 - 0.005), yc, zm]); for (let i = 1; i < 5; i++) rbox(g, 0.008, hgt - 0.02, 0.012, 0.003, m, [s * (w / 2 + 0.004), yc, zC - (zC - zT) * i / 5]); });
       rbox(g, w, hgt, 0.01, 0.003, m, [0, yc, zC - 0.005]);
       [-1, 1].forEach(s => { cylX(g, 0.05, 0.05, m, [s * (w / 2 + 0.02), yc - 0.03, T.axleZ ?? zm], 22); cylX(g, 0.03, 0.03, 'steel', [s * (w / 2 + 0.05), yc - 0.03, T.axleZ ?? zm], 16); }); // final-drive output flanges
-      rbox(g, 0.14, 0.03, 0.06, 0.008, 'rubber', [0, yc + hgt / 2 + 0.02, zT + 0.06]); // mount
+      rbox(g, 0.14, 0.03, 0.06, 0.008, 'rubber', [0, yc + hgt / 2 + 0.013, zT + 0.06]); // mount
       mergeMeshes(g);
       const j = jackStand(g, [0, yb - 0.03, (zB + zT) / 2]); g.userData.jack = j;
     } });
@@ -3017,7 +3076,7 @@ function defineTransPDK(T = {}) {
     build(g) { rbox(g, w + 0.01, 0.012, zC - zT, 0.004, m, [0, yb - 0.004, zm]); rbox(g, w - 0.04, 0.03, zC - zT - 0.06, 0.01, m, [0, yb - 0.022, zm]); for (let i = -3; i <= 3; i++) box(g, 0.006, 0.012, zC - zT - 0.1, m, [i * 0.03, yb - 0.04, zm]); cyl(g, 0.01, 0.01, 0.008, 'steel', [0.05, yb - 0.04, zm + 0.08], null, 10); mergeMeshes(g); } });
   part('mechatronic', { n: 'Mechatronic unit (TCM & valve body)', sku: 'mechatronic', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['dct_pan'], dir: [0, -1, 0], meter: 'solenoid',
     bolts: [zm + 0.12, zm, zm - 0.12].flatMap(z => [-1, 1].map(s => [s * 0.07, yb + 0.006, z, 0, -1, 0, 0.6])),
-    build(g) { rbox(g, w - 0.05, 0.022, zC - zT - 0.1, 0.006, m, [0, yb + 0.018, zm]); rbox(g, 0.08, 0.012, 0.14, 0.004, 'blackP', [-0.04, yb + 0.008, zm + 0.04]); for (let i = 0; i < 6; i++) cyl(g, 0.009, 0.009, 0.014, 'blackP', [0.03 + (i % 3) * 0.03, yb + 0.006, zm - 0.05 - Math.floor(i / 3) * 0.12], null, 12); mergeMeshes(g); } });
+    build(g) { rbox(g, w - 0.05, 0.022, zC - zT - 0.1, 0.006, m, [0, yb + 0.018, zm]); rbox(g, 0.08, 0.012, 0.14, 0.004, 'blackP', [-0.04, yb + 0.008, zm + 0.04]); for (let i = 0; i < 6; i++) cyl(g, 0.009, 0.009, 0.03, 'blackP', [0.03 + (i % 3) * 0.03, yb + 0.012, zm - 0.05 - Math.floor(i / 3) * 0.12], null, 12); mergeMeshes(g); } });
   part('gearbox_cover', { n: 'Transaxle end cover', sku: 'gearbox_cover', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, dir: [0, 0, -1],
     bolts: Array.from({ length: 8 }, (_, i) => { const a = i / 8 * PI * 2; return [Math.cos(a) * (w / 2 - 0.02), yc + Math.sin(a) * (hgt / 2 - 0.02), zT - 0.012, 0, 0, -1, 0.7]; }),
     build(g) { rbox(g, w, hgt, 0.014, 0.01, m, [0, yc, zT - 0.004]); cylZ(g, 0.05, 0.03, m, [0, yc + 0.03, zT - 0.02], 20); for (let i = -2; i <= 2; i++) box(g, 0.006, hgt - 0.04, 0.012, m, [i * 0.04, yc, zT - 0.014]); mergeMeshes(g); } });
@@ -3050,13 +3109,13 @@ function defineTransManual(T = {}) {
       rbox(g, w - 2 * t, 0.004, zC - zT - 2 * t, 0.002, M.jacket, [0, yc - hgt / 2 + t + 0.002, (zC + zT) / 2]);
       lathe(g, [[0.075, 0], [0.06, 0.08], [0.045, 0.16], [0.04, 0.2]], m, [0, yc - 0.02, zT], [-PI / 2, 0, 0], 24); // tailshaft
       cylZ(g, 0.024, 0.04, 'steel', [0, yc - 0.02, zT - 0.22], 14);
-      rbox(g, 0.12, 0.03, 0.06, 0.008, 'rubber', [0, yc - hgt / 2 - 0.02, zT + 0.05]); // mount
+      rbox(g, 0.12, 0.03, 0.06, 0.008, 'rubber', [0, yc - hgt / 2 - 0.013, zT + 0.05]); // mount
       mergeMeshes(g);
       const j = jackStand(g, [0, yc - hgt / 2 - 0.03, (zB + zT) / 2]); g.userData.jack = j;
     } });
   part('clutch', { n: T.clutchName || 'Clutch (pressure plate & disc)', sku: 'clutch', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['trans'], dir: [0, 0, -1], anim: 'crank',
     bolts: Array.from({ length: 6 }, (_, i) => { const a = i / 6 * PI * 2; return [Math.cos(a) * 0.115, Math.sin(a) * 0.115, zB - 0.052, 0, 0, -1, 0.7]; }),
-    build(g) { const z = zB - 0.03; lathe(g, [[0.04, 0.0], [0.1, 0.0], [0.122, 0.01], [0.122, 0.035], [0.11, 0.04], [0.05, 0.045]], 'steel', [0, 0, z], [-PI / 2, 0, 0], 36); annulus(g, 0.06, 0.112, 0.008, 'pad', [0, 0, z + 0.006], 36); for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; box(g, 0.05, 0.004, 0.012, 'steel', [Math.cos(a) * 0.06, Math.sin(a) * 0.06, z - 0.04], [0, 0, a]); } cylZ(g, 0.022, 0.02, 'journal', [0, 0, z - 0.05], 16); mergeMeshes(g); } });
+    build(g) { const z = zB - 0.03; lathe(g, [[0.04, 0.0], [0.1, 0.0], [0.122, 0.01], [0.122, 0.035], [0.11, 0.04], [0.05, 0.045]], 'steel', [0, 0, z], [-PI / 2, 0, 0], 36); annulus(g, 0.06, 0.112, 0.008, 'pad', [0, 0, z + 0.006], 36); for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; box(g, 0.062, 0.004, 0.012, 'steel', [Math.cos(a) * 0.054, Math.sin(a) * 0.054, z - 0.04], [0, 0, a]); } cylZ(g, 0.022, 0.02, 'journal', [0, 0, z - 0.05], 16); mergeMeshes(g); } });
   part('gearbox_cover', { n: 'Gearbox top cover & shifter', sku: 'gearbox_cover', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['trans'], dir: [0, 1, 0],
     bolts: [zC - 0.04, (zC + zT) / 2, zT + 0.04].flatMap(z => [-1, 1].map(s => [s * (w / 2 - 0.012), yc + hgt / 2 + 0.012, z, 0, 1, 0, 0.7])),
     build(g) { rbox(g, w + 0.012, 0.016, zC - zT + 0.012, 0.005, T.m || 'castAlu', [0, yc + hgt / 2 + 0.006, (zC + zT) / 2]); const sz = T.shiftZ || (zC + zT) / 2 + 0.05; cyl(g, 0.03, 0.04, 0.05, 'castAlu', [0, yc + hgt / 2 + 0.035, sz], null, 16); cylAlong(g, 0.008, 0.008, [0, yc + hgt / 2 + 0.05, sz], [0, yc + hgt / 2 + 0.26, sz - 0.03], 'chrome', 10); sph(g, 0.022, 'blackP', [0, yc + hgt / 2 + 0.27, sz - 0.032]); mergeMeshes(g); } });
@@ -3237,6 +3296,12 @@ function bkGreen(K, G) {
 }
 // a seam (door cut) following the skin at station z between profile points i0..i1
 function bkSeamZ(K, z, i0, i1, s, out = 0.003) { const o = tube(K.B, K.prof(z).slice(i0, i1 + 1).map(([x, y]) => [s * (x + out), y, z]), 0.0022, M.seam, 16, 4); o.castShadow = false; return o; }
+// drop a point straight down onto the body skin built so far (first non-tube surface), so trim and seams sit on the paint
+function bkSnapY(K, x, z, dy = 0.002, y0 = 3) {
+  const B = K.B; B.updateMatrixWorld(true); const rc = new THREE.Raycaster(B.localToWorld(new THREE.Vector3(x, y0, z)), new THREE.Vector3(0, -1, 0), 0, 6);
+  const ms = []; B.traverse(o => { if (o.isMesh && !(o.geometry && o.geometry.type === 'TubeGeometry')) ms.push(o); });
+  const h = rc.intersectObjects(ms, false).find(h => h.face); if (!h) return null; return B.worldToLocal(h.point.clone()).y + dy;
+}
 function bkSeamPath(K, pts) { const o = tube(K.B, pts, 0.0022, M.seam, Math.max(8, pts.length * 2), 4); o.castShadow = false; return o; }
 // a point on the side skin at height y (profile points 1..8)
 const bkSideX = (K, y, z) => profSideX(K.prof, y, z, 1, 8);
@@ -3253,7 +3318,7 @@ function bkLid(id, n, L) {
     build(g) {
       const geo = panelGeo(L.nx || 26, L.nz || 26, -L.half, L.half, L.z0, front(0), (x, z) => L.Y(x, z) + 0.001, pv, (x, z, u, v) => lerp(L.z0, front(x), v));
       mk(geo, L.m || paintDS(), null, null, g); lidHem(g, L.half, L.z0, front, (x, z) => L.Y(x, z) + 0.001, pv, L.m || paintDS(), L.hem || 0.024);
-      if (L.pad) { const pg = geo.clone(), mid = (L.z0 + front(0)) / 2 - pv[2]; pg.translate(0, 0, -mid); pg.scale(0.86, 1, 0.84); pg.translate(0, -0.014, mid); mk(pg, M.padIns || (M.padIns = std({ color: 0x2a2b2d, roughness: 0.95, side: THREE.DoubleSide })), null, null, g); }
+      if (L.pad) { const pg = geo.clone(), mid = (L.z0 + front(0)) / 2 - pv[2]; pg.translate(0, 0, -mid); pg.scale(0.86, 1, 0.84); pg.translate(0, -0.006, mid); mk(pg, M.padIns || (M.padIns = std({ color: 0x2a2b2d, roughness: 0.95, side: THREE.DoubleSide })), null, null, g); }
       if (L.extra) L.extra(g, (x, z, up = 0) => [x - pv[0], L.Y(x, z) + up - pv[1], z - pv[2]]);
     } });
   return pv;
@@ -3268,7 +3333,7 @@ function bkLidGap(K, L) { // dark gap line around a lid opening
 function bkChassis(K, o) {
   const { B, tag } = K;
   [1, -1].forEach(s => {
-    o.wells.forEach(([z, y, R, w]) => { const lw = mk(new THREE.CylinderGeometry(R, R, w || 0.32, 28, 1, true, -0.4, 3.94), M.well, [s * o.wellX, y, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); });
+    o.wells.forEach(([z, y, R, w]) => { const lw = mk(new THREE.CylinderGeometry(R, R, w || 0.32, 28, 1, true, -0.4, 3.94), M.well, [s * o.wellX, y, z], [0, 0, PI / 2], B); CAR.wheelWells.push(lw); wellWall(B, s * (o.wellX - (w || 0.32) / 2), y, z, R); });
     tag(box(B, 0.16, 0.08, o.rocker[1] - o.rocker[0], 'blackM', [s * (o.wellX - 0.14), o.floorY + 0.03, (o.rocker[0] + o.rocker[1]) / 2]), 'Rocker (sill)');
     tag(box(B, 0.1, 0.1, o.railF[1] - o.railF[0], 'blackM', [s * o.railX, o.railY, (o.railF[0] + o.railF[1]) / 2]), o.frame ? 'Frame rail' : 'Front subframe rail');
     if (o.railR) tag(box(B, 0.1, 0.1, o.railR[1] - o.railR[0], 'blackM', [s * o.railX, o.railRY || o.railY, (o.railR[0] + o.railR[1]) / 2]), o.frame ? 'Frame rail' : 'Rear subframe rail');
@@ -3276,13 +3341,18 @@ function bkChassis(K, o) {
     tag(cylAlong(B, 0.018, 0.018, [s * 0.32, yf - 0.08, zf - 0.12], [s * x0, yf - 0.09, zf], 'blackM', 8), 'Lower control arm'); tag(cylAlong(B, 0.018, 0.018, [s * 0.32, yf - 0.08, zf + 0.18], [s * x0, yf - 0.09, zf], 'blackM', 8), 'Lower control arm');
     tag(cylAlong(B, 0.015, 0.015, [s * 0.4, yf + 0.16, zf - 0.08], [s * (x0 - 0.02), yf + 0.15, zf], 'blackM', 8), 'Upper control arm');
     tag(cylAlong(B, 0.028, 0.028, [s * (x0 - 0.02), yf - 0.04, zf - 0.02], [s * (x0 - 0.1), yf + 0.3, zf - 0.03], o.shockM || 'blackM', 12), 'Strut / shock');
-    if (o.solidRear) { tag(cylAlong(B, 0.05, 0.05, [s * 0.1, yr, zr], [s * (x0 + 0.02), yr, zr], 'blackM', 14), 'Rear axle housing'); tag(rbox(B, 0.07, 0.03, 1.0, 0.01, 'steel', [s * (x0 - 0.12), yr - 0.08, zr]), 'Leaf spring'); }
-    else { tag(cylAlong(B, 0.018, 0.018, [s * 0.3, yr - 0.08, zr + 0.16], [s * x0, yr - 0.09, zr], 'blackM', 8), 'Rear control arm'); tag(cylAlong(B, 0.018, 0.018, [s * 0.3, yr - 0.08, zr - 0.18], [s * x0, yr - 0.09, zr], 'blackM', 8), 'Rear control arm'); if (o.halfshafts !== false) tag(cylAlong(B, 0.024, 0.024, [s * 0.16, yr, zr + (o.diffDz || 0)], [s * (x0 + 0.03), yr, zr], 'steel', 10), 'Halfshaft'); }
+    if (o.solidRear) { tag(cylAlong(B, 0.05, 0.05, [s * 0.1, yr, zr], [s * (x0 + 0.02), yr, zr], 'blackM', 14), 'Rear axle housing'); const lx = s * (x0 - 0.12), ly = yr - 0.064, hy = (o.railRY || o.railY) - 0.05; tag(rbox(B, 0.07, 0.03, 1.0, 0.01, 'steel', [lx, ly, zr]), 'Leaf spring'); tag(rbox(B, 0.08, 0.05, 0.1, 0.01, 'steel', [lx, yr - 0.034, zr]), 'Spring perch & U-bolts');
+      [0.49, -0.49].forEach(dz => tag(cylAlong(B, 0.016, 0.016, [lx, ly, zr + dz], [s * o.railX, hy, zr + dz * 1.08], 'blackM', 8), dz > 0 ? 'Front spring hanger' : 'Rear spring shackle')); }
+    else { tag(cylAlong(B, 0.018, 0.018, [s * 0.3, yr - 0.08, zr + 0.16], [s * x0, yr - 0.09, zr], 'blackM', 8), 'Rear control arm'); tag(cylAlong(B, 0.018, 0.018, [s * 0.3, yr - 0.08, zr - 0.18], [s * x0, yr - 0.09, zr], 'blackM', 8), 'Rear control arm'); if (o.halfshafts !== false) tag(cylAlong(B, 0.024, 0.024, [s * (o.diff === false ? 0.16 : 0.12), yr, zr + (o.diffDz || 0)], [s * (x0 + 0.03), yr, zr], 'steel', 10), 'Halfshaft'); }
     tag(cylAlong(B, 0.026, 0.026, [s * (x0 - 0.02), yr - 0.04, zr - 0.04], [s * (x0 - 0.08), yr + 0.28, zr - 0.06], o.shockM || 'blackM', 12), 'Rear shock');
   });
   if (o.solidRear) { tag(sph(B, 0.13, 'blackM', [0, o.wheelY[1], o.axles[1]], 18), 'Rear differential'); }
   else if (o.diff !== false) tag(rbox(B, 0.26, 0.2, 0.24, 0.03, 'castAlu', [0, o.wheelY[1], o.axles[1] + (o.diffDz || 0)]), 'Rear differential');
-  if (o.rack !== false) tag(cylX(B, 0.03, 0.6, 'castAlu', [0, o.wheelY[0] - 0.02, o.axles[0] + (o.rackDz ?? 0.17)], 16), 'Steering rack');
+  if (o.rack !== false) { const ry = o.wheelY[0] - 0.02, rz = o.axles[0] + (o.rackDz ?? 0.17), zf = o.axles[0], yf = o.wheelY[0], x0 = o.wellX - 0.1, side = Math.sign(o.rackDz ?? 0.17) || 1;
+    tag(cylX(B, 0.03, 0.6, 'castAlu', [0, ry, rz], 16), 'Steering rack');
+    [1, -1].forEach(s => { tag(cylX(B, 0.022, 0.07, 'rubber', [s * 0.33, ry, rz], 12), 'Rack boot');
+      const kn = [s * (x0 - 0.02), yf - 0.03, zf - 0.02 + side * 0.03]; tag(cylAlong(B, 0.011, 0.011, [s * 0.36, ry, rz], kn, 'steel', 8), 'Tie rod'); tag(sph(B, 0.017, 'blackM', kn, 10), 'Tie rod end');
+      const cx = s * 0.2; tag(rbox(B, 0.05, 0.075, 0.075, 0.012, 'blackM', [cx, ry, rz]), 'Rack clamp'); if (o.railF && rz > o.railF[0] && rz < o.railF[1]) tag(cylAlong(B, 0.016, 0.016, [cx, ry, rz], [s * (o.railX - 0.035), o.railY, rz], 'blackM', 8), 'Rack mount bracket'); }); }
   [1, -1].forEach(s => tag(box(B, o.floorW, 0.03, o.floor[1] - o.floor[0], 'blackM', [s * (o.floorW / 2 + (o.tunnel ? 0.11 : 0)), o.floorY, (o.floor[0] + o.floor[1]) / 2]), 'Floor'));
   if (o.tunnel) { const [t0, t1] = o.tunnel, h = o.tunnelH || 0.28; [0.115, -0.115].forEach(x => tag(box(B, 0.03, h, t1 - t0, 'blackM', [x, o.floorY + h / 2, (t0 + t1) / 2]), 'Transmission tunnel')); tag(box(B, 0.26, 0.03, t1 - t0, 'blackM', [0, o.floorY + h, (t0 + t1) / 2]), 'Transmission tunnel'); }
   if (o.tank) tag(rbox(B, o.tank[3], o.tank[4], o.tank[5], 0.03, 'blackM', o.tank.slice(0, 3)), 'Fuel tank');
@@ -3411,6 +3481,8 @@ function dzDistributor(K) {
       build(g) { tube(g, path, 0.0046, K.wireM || 'blackP', 64, 6); cylAlong(g, 0.0095, 0.0095, dzAdd(pl.p, pl.d, 0.035), dzAdd(pl.p, pl.d, 0.1), K.bootM || 'blackP', 12); cylAlong(g, 0.0075, 0.0075, T, dzAdd(T, td, 0.022), K.bootM || 'blackP', 10); } });
   });
 }
+// cast mounting ear: web from the unit's axis out to a bolt boss (bolt at x,y; boss from z0 to z1)
+function mountEar(g, x, y, z0, z1, m = 'castAlu', rb = 0.013) { const L = Math.hypot(x, y), a = Math.atan2(y, x); cylZ(g, rb, z1 - z0, m, [x, y, (z0 + z1) / 2], 14); box(g, L, 0.012, z1 - z0, m, [x / 2, y / 2, (z0 + z1) / 2], [0, 0, a]); }
 // ----- wasted-spark coil pack: one tower per cylinder, paired by ENG.coilPair; plug wires from the towers to the plug boots -----
 // K.pack = { p (engine space, pack centre), d (tower direction), along (tower row direction), name, bay, wirePath(c, T, td, E2, E) }
 function dzCoilPack(K) {
@@ -3520,11 +3592,11 @@ function dzFront(K) {
   if (ENG.pul.ac) { const ac = P('ac');
     part('ac_comp', { n: 'A/C compressor', sku: 'ac_comp', sys: 'Belt drive', par: 'E', p: [ac[0], ac[1], BZ - 0.12], bay: K.frontBay ?? true, lift: K.acLift ?? K.frontLift, req: ['belt'], dir: [Math.sign(ac[0] || 1) * 0.6, 0.2, 0.7], steth: 'ac',
       bolts: [[0.06, 0.05, 0.09, 0, 0, 1, 1], [-0.06, 0.05, 0.09, 0, 0, 1, 1], [0.0, -0.07, 0.09, 0, 0, 1, 1]],
-      build(g) { cylZ(g, 0.062, 0.17, 'castAlu', [0, 0, 0], 28); const p = pulley(g, ac[2], 0.028, [0, 0, 0.12], { grooved: !!K.vbelt }); spinT(g, p, 0.09 / ac[2]); cylZ(g, 0.03, 0.03, 'blackM', [0, 0, 0.14], 16); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [0.02, 0.065, -0.03]); } }); }
+      build(g) { cylZ(g, 0.062, 0.17, 'castAlu', [0, 0, 0], 28); [[0.06, 0.05], [-0.06, 0.05], [0.0, -0.07]].forEach(([x, y]) => mountEar(g, x, y, 0.05, 0.09)); const p = pulley(g, ac[2], 0.028, [0, 0, 0.12], { grooved: !!K.vbelt }); spinT(g, p, 0.09 / ac[2]); cylZ(g, 0.03, 0.03, 'blackM', [0, 0, 0.14], 16); rbox(g, 0.03, 0.03, 0.04, 0.005, 'alu', [0.02, 0.065, -0.03]); } }); }
   if (ENG.pul.ps) { const ps = P('ps');
     part('ps_pump', { n: 'Power steering pump', sku: 'ps_pump', sys: 'Belt drive', par: 'E', p: [ps[0], ps[1], BZ - 0.08], bay: K.frontBay ?? true, lift: K.frontLift, req: ['belt'], dir: [Math.sign(ps[0] || 1) * 0.5, 0.6, 0.5], steth: 'ps',
       bolts: [[0.045, 0.04, 0.06, 0, 0, 1, 1], [-0.045, -0.04, 0.06, 0, 0, 1, 1]],
-      build(g) { cylZ(g, 0.05, 0.1, 'castAlu', [0, 0, 0], 24); cyl(g, 0.045, 0.045, 0.07, 'blackP', [0, 0.07, -0.02], null, 20); cyl(g, 0.02, 0.02, 0.012, 'blackP', [0, 0.11, -0.02], null, 16); const p = pulley(g, ps[2], 0.024, [0, 0, 0.08], { grooved: !!K.vbelt }); spinT(g, p, 0.09 / ps[2]); } }); }
+      build(g) { cylZ(g, 0.05, 0.1, 'castAlu', [0, 0, 0], 24); [[0.045, 0.04], [-0.045, -0.04]].forEach(([x, y]) => mountEar(g, x, y, 0.025, 0.06)); cyl(g, 0.045, 0.045, 0.07, 'blackP', [0, 0.07, -0.02], null, 20); cyl(g, 0.02, 0.02, 0.012, 'blackP', [0, 0.11, -0.02], null, 16); const p = pulley(g, ps[2], 0.024, [0, 0, 0.08], { grooved: !!K.vbelt }); spinT(g, p, 0.09 / ps[2]); } }); }
   part('balancer', { n: 'Crankshaft damper & pulley', sku: 'balancer', sys: 'Belt drive', par: 'E', p: [0, 0, BZ - 0.01], bay: K.frontBay ?? true, lift: K.frontLift, req: ['belt'], dir: [0, 0, 1], steth: 'crank',
     bolts: [[0, 0, 0.03, 0, 0, 1, 2.0]],
     build(g) { const r = new THREE.Group(); g.add(r); cylZ(r, 0.093, 0.042, 'iron', [0, 0, -0.012], 36); torus(r, 0.083, 0.004, 'rubber', [0, 0, 0.01], null, 36, 6); pulley(r, P('crank')[2], 0.024, [0, 0, 0.01], { m: 'iron', grooved: !!K.vbelt }); box(r, 0.006, 0.02, 0.004, 'white', [0, 0.08, 0.024]); spinT(g, r, 1); } });
@@ -3624,11 +3696,11 @@ function buildBodyCam(C) {
   const GR = std({ map: TX.grille, roughness: 0.6, metalness: 0.4 });
   tag(rbox(B, 0.72, 0.085, 0.03, 0.02, GR, [0, 0.69, 2.36], [-0.3, 0, 0]), 'Grille'); rbox(B, 0.76, 0.105, 0.02, 0.025, M.trim, [0, 0.69, 2.352], [-0.3, 0, 0]);
   tag(rbox(B, 0.92, 0.16, 0.03, 0.04, GR, [0, 0.46, 2.4]), 'Lower grille'); rbox(B, 0.96, 0.19, 0.02, 0.05, M.trim, [0, 0.46, 2.392]);
-  tag(box(B, 1.62, 0.016, 0.14, M.trim, [0, 0.29, 2.36]), 'Front splitter');
+  tag(box(B, 1.62, 0.016, 0.14, M.trim, [0, 0.31, 2.36]), 'Front splitter');
   tag(rbox(B, 1.42, 0.17, 0.05, 0.03, M.trim, [0, 0.36, -2.4]), 'Rear valance'); tag(rbox(B, 1.3, 0.03, 0.22, 0.01, M.trim, [0, 0.28, -2.3], [0.2, 0, 0]), 'Rear diffuser');
   rbox(B, 0.32, 0.16, 0.012, 0.01, 'white', [0, 0.66, -2.425]); rbox(B, 0.3, 0.14, 0.006, 0.008, M.plate || (M.plate = std({ map: canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c3c7a'; g.font = '700 64px Barlow Condensed, Arial Narrow'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WRN 4B4Y', w / 2, h / 2 + 4); g.fillStyle = '#b01c1c'; g.font = '600 18px Barlow'; g.fillText('ALABAMA', w / 2, 16); }), roughness: 0.5 })), [0, 0.66, -2.433]);
   tag(rbox(B, 1.34, 0.04, 0.1, 0.015, M.trim, [0, 0.9, 0.585]), 'Cowl panel');
-  tag(rbox(B, 1.0, 0.03, 0.07, 0.015, 'paint', [0, CAM_S.top(0, -2.16) + 0.03, -2.16], [-0.2, 0, 0]), 'Rear spoiler');
+  tag(rbox(B, 1.0, 0.03, 0.07, 0.015, 'paint', [0, CAM_S.top(0, -2.16) + 0.01, -2.16], [-0.2, 0, 0]), 'Rear spoiler');
   bkLidGap(K, { half: CAM_HH, z0: 0.6, zf: camHoodF, Y: (x, z) => camHoodY(x, z) });
   bkLidGap(K, { half: CAM_TH, z0: -1.55, zf: camTrunkF, Y: (x, z) => CAM_S.top(x, z), rearGap: true });
   bkInterior(K, { seats: [[0.37, 0.3, -0.38], [-0.37, 0.3, -0.38]], bench: [0.34, -0.98, 1.0], dash: [0.8, 0.28, 1.4], wheel: [0.37, 0.88, 0.05], console: [0.42, 0.7, 0.25, -0.25] });
@@ -3657,7 +3729,7 @@ const CAMK = {
   tenArm: [0.05, -0.05], starterP: [-0.21, -0.1, -0.2], filterP: [-0.11, -0.2, 0.14], filterQ: [-0.25, -1, 0.35], drainP: [0.06, -0.268, -0.02], dipstick: { p: [0.38, 0.24, -0.22], L: 0.3 },
   ckp: { p: [-0.18, -0.07, -0.22] }, cmp: { p: [0.07, 0.19, 0.34], dir: [0, 0.2, 1] }, thermo: { p: [-0.075, 0.17, 0.37], out: [0, 0.045, 0.05], dir: [0, 0.5, 1] }, ectP: [0.2, 0.215, 0.265],
   pcv: [[-0.18, 0.43, -0.12], [-0.16, 0.47, -0.08], [-0.08, 0.48, -0.06], [-0.03, 0.465, -0.06]],
-  harnessBuild(g) { EI.banks.forEach(b => { const p = z => BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, z); tube(g, [p(0.24), p(0.08), p(-0.1), p(-0.24), [b.s * 0.08, 0.42, -0.29]], 0.007, 'blackP', 24, 6); b.cyls.forEach(c => { const q = BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, ENG.cz[c]); rbox(g, 0.014, 0.012, 0.018, 0.003, 'darkP', q); }); }); tube(g, [[-0.16, 0.39, 0.25], [0, 0.42, 0.27], [0.16, 0.39, 0.25]], 0.007, 'blackP', 16, 6); rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [0.08, 0.42, -0.31]); mergeMeshes(g); },
+  harnessBuild(g) { EI.banks.forEach(b => { const p = z => BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, z); tube(g, [p(0.24), p(0.08), p(-0.1), p(-0.24), [b.s * 0.07, 0.42, -0.29], [0.065, 0.42, -0.305]], 0.007, 'blackP', 24, 6); b.cyls.forEach(c => { const q = BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, ENG.cz[c]); rbox(g, 0.014, 0.012, 0.018, 0.003, 'darkP', q); }); }); tube(g, [[-0.16, 0.39, 0.25], [0, 0.42, 0.27], [0.16, 0.39, 0.25]], 0.007, 'blackP', 16, 6); rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [0.08, 0.42, -0.31]); mergeMeshes(g); },
 };
 function buildFixedCam(E, C) {
   const tag = (o, n) => { o.userData.fixed = n; return o; };
@@ -3678,7 +3750,7 @@ function definePartsCam() {
       const m = M.composite || (M.composite = std({ color: 0x232426, roughness: 0.55, metalness: 0.15 }));
       zSlab(g, [[-0.13, 0.27], [0.13, 0.27], [0.155, 0.3], [0.158, 0.35], [0.12, 0.45], [-0.12, 0.45], [-0.158, 0.35], [-0.155, 0.3]], EI.zR + 0.03, EI.zF - 0.01, m, null, 0.012);
       EI.banks.forEach(b => ohvValves(b).filter(v => v.kind === 'in').forEach(v => { const p = BP(b, -EI.headW / 2 - 0.012, EI.y0 + 0.034, v.z); cylAlong(g, 0.022, 0.024, p, [b.s * 0.08, 0.4, v.z], m, 12); }));
-      for (let i = -3; i <= 3; i++) box(g, 0.2, 0.01, 0.012, m, [0, 0.452, i * 0.065]);
+      for (let i = -3; i <= 3; i++) box(g, 0.2, 0.01, 0.012, m, [0, 0.466, i * 0.065]);
       cylZ(g, 0.06, 0.03, m, [0, 0.4, EI.zF + 0.002], 28); rbox(g, 0.1, 0.02, 0.06, 0.006, 'darkP', [0.08, 0.46, -0.12]);
       mergeMeshes(g);
     } });
@@ -3773,10 +3845,10 @@ function buildBodyC4(C) {
     for (let i = 0; i < 4; i++) box(K.B, 0.012, 0.016, 0.24, M.trim, [s * (bkSideX(K, 0.63 + i * 0.035, 0.78) + 0.002), 0.63 + i * 0.035, 0.78]);
     // parking / turn lamps in the nose, rectangular tail lamps in the Kamm tail
     tag(rbox(B, 0.24, 0.05, 0.03, 0.015, M.amberL, [s * 0.52, 0.47, 2.34], [0, s * 0.35, 0]), 'Parking lamp');
-    tag(rbox(B, 0.36, 0.11, 0.03, 0.02, 'tail', [s * 0.47, 0.72, -2.24]), 'Tail light'); box(B, 0.34, 0.008, 0.008, M.trim, [s * 0.47, 0.72, -2.258]); box(B, 0.08, 0.05, 0.01, 'white', [s * 0.21, 0.72, -2.25]);
+    tag(rbox(B, 0.36, 0.11, 0.03, 0.02, 'tail', [s * 0.47, 0.72, -2.24]), 'Tail light'); box(B, 0.34, 0.008, 0.008, M.trim, [s * 0.47, 0.72, -2.258]); box(B, 0.08, 0.05, 0.01, 'white', [s * 0.21, 0.72, -2.246]);
     [0.12, 0.24].forEach(x => { cylZ(B, 0.032, 0.1, 'chrome', [s * x, 0.29, -2.23], 18); cylZ(B, 0.026, 0.104, 'blackM', [s * x, 0.29, -2.23], 16); });
   });
-  tag(rbox(B, 1.7, 0.09, 0.05, 0.03, M.trim, [0, 0.42, 2.35]), 'Front bumper strip'); tag(rbox(B, 0.7, 0.05, 0.03, 0.015, std({ map: TX.grille, roughness: 0.6 }), [0, 0.33, 2.36]), 'Grille');
+  tag(rbox(B, 1.7, 0.09, 0.05, 0.03, M.trim, [0, 0.42, 2.35]), 'Front bumper strip'); tag(rbox(B, 0.7, 0.05, 0.03, 0.015, std({ map: TX.grille, roughness: 0.6 }), [0, 0.352, 2.36]), 'Grille');
   tag(rbox(B, 1.6, 0.13, 0.05, 0.03, M.trim, [0, 0.44, -2.22]), 'Rear bumper strip');
   rbox(B, 0.3, 0.15, 0.012, 0.01, 'white', [0, 0.58, -2.232]); rbox(B, 0.28, 0.13, 0.006, 0.008, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.58, -2.24]);
   tag(rbox(B, 1.36, 0.035, 0.09, 0.012, M.trim, [0, 0.79, 0.63]), 'Cowl panel');
@@ -3810,7 +3882,7 @@ const C4K = {
 };
 function sbcIntakeBase(K, n, m) { // cast base manifold that sits in the lifter valley (TPI / carb / TBI)
   part('intake_base', { n, sku: 'intake_base', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, drain: 'coolant', tool: 'ratchet', req: K.baseReq || [], dir: [0, 1, 0],
-    bolts: [-0.16, 0.0, 0.16].flatMap(z => [-1, 1].map(s => [s * 0.145, 0.33, z, 0, 1, 0, 0.8])),
+    bolts: [-0.16, 0.0, 0.16].flatMap(z => [-1, 1].map(s => [s * 0.135, 0.349, z, 0, 1, 0, 0.8])),
     build(g) {
       zSlab(g, [[-0.13, 0.265], [0.13, 0.265], [0.155, 0.3], [0.155, 0.335], [0.1, 0.37], [-0.1, 0.37], [-0.155, 0.335], [-0.155, 0.3]], EI.zR + 0.02, EI.zF - 0.005, m || 'castAlu', null, 0.01);
       EI.banks.forEach(b => ohvValves(b).filter(v => v.kind === 'in').forEach(v => { const p = BP(b, -EI.headW / 2 - 0.012, EI.y0 + 0.034, v.z); cylAlong(g, 0.02, 0.022, p, [b.s * 0.1, 0.35, v.z], m || 'castAlu', 12); }));
@@ -3926,13 +3998,14 @@ function buildBodyNova(C) {
     [[1.42, 0.33, 0.386], [-1.42, 0.335, 0.391]].forEach(([zc, yc, R]) => tube(B, Array.from({ length: 19 }, (_, i) => { const a = lerp(0.12, PI - 0.12, i / 18), z = zc + Math.cos(a) * R, y = yc + Math.sin(a) * R; return [s * (bkSideX(K, Math.max(y, 0.3), z) + 0.004), y, z]; }), 0.007, M.chromeT, 36, 5));
     rbox(B, 0.24, 0.23, 0.03, 0.03, M.chromeT, [s * 0.69, 0.68, 2.392]); bkRoundLamp(K, [s * 0.69, 0.68, 2.402], 0.085, [0, 0, 1]);
     tag(rbox(B, 0.34, 0.11, 0.03, 0.012, 'tail', [s * 0.55, 0.79, -2.38]), 'Tail light'); rbox(B, 0.36, 0.13, 0.02, 0.014, M.chromeT, [s * 0.55, 0.79, -2.372]); box(B, 0.006, 0.11, 0.006, M.chromeT, [s * 0.55, 0.79, -2.397]); box(B, 0.06, 0.035, 0.006, 'white', [s * 0.44, 0.79, -2.398]);
-    tag(rbox(B, 0.14, 0.05, 0.03, 0.01, M.amberL, [s * 0.55, 0.36, 2.43]), 'Parking lamp');
+    tag(rbox(B, 0.14, 0.05, 0.03, 0.01, M.amberL, [s * 0.55, 0.36, 2.352]), 'Parking lamp');
     tag(rbox(B, 0.03, 0.04, 0.09, 0.008, M.amberL, [s * 0.9, 0.73, 2.18]), 'Side marker');
   });
   tag(rbox(B, 1.08, 0.2, 0.03, 0.02, GR, [0, 0.68, 2.395]), 'Grille'); rbox(B, 1.86, 0.25, 0.02, 0.02, M.trim, [0, 0.68, 2.384]); rbox(B, 1.86, 0.03, 0.03, 0.012, M.chromeT, [0, 0.81, 2.39]); rbox(B, 1.86, 0.02, 0.03, 0.008, M.chromeT, [0, 0.555, 2.39]); box(B, 0.012, 0.2, 0.012, M.chromeT, [0, 0.68, 2.41]);
   // chrome bumpers with a gentle wrap
   const bump = (z, y, dir) => { const pts = Array.from({ length: 13 }, (_, i) => { const t = (i - 6) / 6; return [t * 0.95, y, z - dir * 0.09 * Math.pow(Math.abs(t), 3)]; }); tag(tube(B, pts, 0.055, M.chromeT, 40, 12), dir > 0 ? 'Front bumper (chrome)' : 'Rear bumper (chrome)'); tag(rbox(B, 1.7, 0.035, 0.05, 0.01, 'rubber', [0, y - 0.05, z - dir * 0.03]), 'Bumper'); };
   bump(2.43, 0.47, 1); bump(-2.41, 0.5, -1);
+  tag(fasciaPanel(B, { hx: 0.8, y0: 0.27, y1: 0.44, zf: (x, y) => 2.385 - 0.04 * clamp((0.44 - y) / 0.17, 0, 1) - 0.1 * Math.pow(Math.abs(x) / 0.8, 4) }), 'Front valance');
   tag(rbox(B, 0.66, 0.025, 0.03, 0.01, M.chromeT, [0, 0.89, -2.37]), 'Trunk lid trim'); rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.62, -2.383]);
   tag(rbox(B, 1.42, 0.035, 0.08, 0.012, M.trim, [0, 0.95, 0.63]), 'Cowl panel');
   bkLidGap(K, { half: NV_HH, z0: 0.66, zf: x => 2.28, Y: nvHoodY });
@@ -3963,7 +4036,7 @@ const NVK = {
   dist: { p: [0, 0.42, -0.31], d: [0, 0.95, -0.3], capR: 0.046, points: true, name: 'Distributor (breaker points)', capColor: 0x1b1b1b }, coil: { p: [0.17, 0.45, -0.25], r: [0, 0, 0], top: [0, 0.07, 0], name: 'Ignition coil (canister)' },
   wirePath: sbcWire, mechFan: { r: 0.2, blades: 4, name: 'Fan clutch & fan blade', m: 'chevyOrange' }, vbelt: true, beltName: 'Fan belt (V-belt)', altM: 'castAlu', wpM: 'chevyOrange',
   carb: { p: [0, 0.37, -0.02], bbl: 4, h: 0.075, cleaner: { r: 0.175, h: 0.055 }, req: ['fuel_line'], m: 'blackM', lidM: 'chrome' },
-  fpump: { p: [-0.21, -0.02, 0.18], d: [-1, 0, 0], line: [[-0.24, 0.03, 0.18], [-0.27, 0.15, 0.22], [-0.2, 0.33, 0.24], [-0.06, 0.41, 0.12], [0.06, 0.41, 0.06], [0.07, 0.41, 0.02]] },
+  fpump: { p: [-0.21, -0.02, 0.18], d: [-1, 0, 0], line: [[-0.222, 0.03, 0.18], [-0.25, 0.07, 0.19], [-0.27, 0.15, 0.22], [-0.2, 0.33, 0.24], [-0.06, 0.41, 0.12], [0.06, 0.41, 0.06], [0.07, 0.41, 0.02]] },
 };
 function buildFixedNova(E, C) {
   const tag = (o, n) => { o.userData.fixed = n; return o; };
@@ -4039,7 +4112,7 @@ function buildBodyM2(C) {
     bkSeamZ(K, 0.56, 3, 8, s); bkSeamZ(K, -0.62, 3, 8, s);
     bkHandle(K, s, -0.48, 0.84); bkMirror(K, s, [0.83, 0.96, 0.5], M.chromeT);
     // louvered rear-quarter panel and tape stripe along the side
-    for (let i = 0; i < 4; i++) { const z = -0.86 - i * 0.075; const pz = K.band(z, 0.15, 0.85, 1); box(B, 0.006, 0.012, 0.05, M.trim, [s * (pz[0][0] + 0.008), lerp(pz[0][1], pz[1][1], 0.5), z]); }
+    for (let i = 0; i < 4; i++) { const z = -0.86 - i * 0.075; const pz = K.band(z, 0.15, 0.85, 1); box(B, 0.006, 0.012, 0.05, M.trim, [s * (lerp(pz[0][0], pz[1][0], 0.5) + 0.002), lerp(pz[0][1], pz[1][1], 0.5), z]); }
     tube(B, Array.from({ length: 31 }, (_, i) => { const z = lerp(-2.05, 2.15, i / 30); return [s * (bkSideX(K, 0.62, z) + 0.003), 0.62, z]; }), 0.009, M.trim, 60, 5);
     tag(box(B, 0.012, 0.02, 1.6, M.chromeT, [s * (bkSideX(K, 0.3, -0.02) + 0.004), 0.3, -0.02]), 'Rocker molding');
     // square headlamp bezels with round lamps, horizontal tail lamps
@@ -4050,6 +4123,7 @@ function buildBodyM2(C) {
   tag(rbox(B, 0.86, 0.17, 0.03, 0.02, GR, [0, 0.66, 2.3]), 'Grille'); rbox(B, 0.9, 0.2, 0.02, 0.02, M.chromeT, [0, 0.66, 2.293]);
   const bump = (z, y, dir) => { tag(rbox(B, 1.72, 0.1, 0.09, 0.03, M.chromeT, [0, y, z]), dir > 0 ? 'Front bumper' : 'Rear bumper'); [-0.36, 0.36].forEach(x => rbox(B, 0.08, 0.12, 0.08, 0.02, 'rubber', [x, y, z + dir * 0.04])); tag(rbox(B, 1.66, 0.025, 0.03, 0.01, 'rubber', [0, y, z + dir * 0.045]), 'Bumper strip'); };
   bump(2.33, 0.45, 1); bump(-2.24, 0.48, -1);
+  tag(fasciaPanel(B, { hx: 0.8, y0: 0.26, y1: 0.43, zf: (x, y) => 2.3 - 0.04 * clamp((0.43 - y) / 0.17, 0, 1) - 0.1 * Math.pow(Math.abs(x) / 0.8, 4) }), 'Front valance');
   rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.62, -2.205]);
   tag(rbox(B, 1.36, 0.035, 0.08, 0.012, M.trim, [0, 0.925, 0.59]), 'Cowl panel');
   bkLidGap(K, { half: M2_HH, z0: 0.62, zf: x => 2.14, Y: m2HoodY });
@@ -4057,7 +4131,7 @@ function buildBodyM2(C) {
   bkBay(K, { z0: 0.6, z1: 2.04, x: 0.7, top: z => M2_S.top(M2_HH + 0.02, clamp(z, 0.62, 2.13)) - 0.05, bot: 0.33, radY: [0.33, 0.83], towers: [1.2, 0.62], fwY: 0.72 });
   bkChassis(K, { wellX: 0.76, wells: [[1.2, 0.31, 0.38, 0.3], [-1.24, 0.315, 0.385, 0.32]], rocker: [-0.85, 0.85], floorY: 0.2, floor: [-1.05, 0.55], floorW: 0.64, tunnel: [-1.15, 0.58], tunnelH: 0.27, railX: 0.48, railY: 0.27, railF: [0.6, 2.1], railR: [-2.05, -1.0], solidRear: true,
     axles: [1.2, -1.24], wheelY: [0.31, 0.315], tank: [0, 0.4, -1.75, 0.85, 0.2, 0.5],
-    exhaust: [[[0.33, 0.27, 0.9], [0.28, 0.22, 0.6], [0.06, 0.2, 0.45]], [[-0.33, 0.27, 0.9], [-0.28, 0.22, 0.6], [-0.06, 0.2, 0.45]], [[0.08, 0.2, -0.12], [0.2, 0.22, -0.7], [0.32, 0.36, -1.24], [0.42, 0.3, -1.7]], [[0.42, 0.3, -2.0], [0.45, 0.29, -2.28]]], exM: 'rust', exR: 0.027,
+    exhaust: [[[0.285, 0.27, 0.937], [0.28, 0.22, 0.6], [0.06, 0.2, 0.45]], [[-0.285, 0.27, 0.937], [-0.28, 0.22, 0.6], [-0.06, 0.2, 0.45]], [[0.08, 0.2, -0.12], [0.2, 0.22, -0.7], [0.32, 0.36, -1.24], [0.42, 0.3, -1.7]], [[0.42, 0.3, -2.0], [0.45, 0.29, -2.28]]], exM: 'rust', exR: 0.027,
     mufflers: [[[0.42, 0.3, -1.85], 0.24, 0.13, 0.32]] });
   contactShadow(1.8, 4.58, 0.02);
 }
@@ -4075,7 +4149,7 @@ const M2K = {
   coil: { p: [0.14, 0.4, 0.24], r: [0, 0, 0], top: [0, 0.07, 0], name: 'Ignition coil (canister)' },
   wirePath: sbcWire, mechFan: { r: 0.19, blades: 4, name: 'Fan clutch & fan blade' }, vbelt: true, beltName: 'Fan belt (V-belt)', altM: 'castAlu', wpM: 'fordBlue',
   carb: { p: [0, 0.37, -0.07], bbl: 2, h: 0.07, cleaner: { r: 0.15, h: 0.05 }, req: ['fuel_line'], m: 'blackM', lidM: 'blackM' },
-  fpump: { p: [0.21, -0.02, 0.18], d: [1, 0, 0], line: [[0.24, 0.03, 0.18], [0.27, 0.15, 0.22], [0.2, 0.33, 0.2], [0.08, 0.41, 0.08], [-0.05, 0.41, 0.04], [-0.06, 0.41, 0.0]] },
+  fpump: { p: [0.21, -0.02, 0.18], d: [1, 0, 0], line: [[0.222, 0.03, 0.18], [0.25, 0.07, 0.19], [0.27, 0.15, 0.22], [0.2, 0.33, 0.2], [0.08, 0.41, 0.08], [-0.05, 0.41, 0.04], [-0.06, 0.41, 0.0]] },
 };
 function buildFixedM2(E, C) {
   const tag = (o, n) => { o.userData.fixed = n; return o; };
@@ -4161,7 +4235,8 @@ function buildBodyF150(C) {
     tag(rbox(B, 0.14, 0.06, 0.03, 0.01, M.amberL, [s * 0.72, 0.87, 2.49]), 'Parking lamp');
     tag(box(B, 0.1, 0.06, 0.6, M.trim, [s * 0.93, 0.5, -0.0]), 'Running board step');
   });
-  rbox(B, 1.1, 0.04, 0.012, 0.01, M.trim, [0, 1.22, -2.525]); tag(rbox(B, 0.2, 0.04, 0.02, 0.01, M.chromeT, [0, 1.12, -2.535]), 'Tailgate handle');
+  tag(rbox(B, 1.9, 0.31, 0.045, 0.012, 'paint', [0, 1.07, -2.52]), 'Tailgate'); // upper tailgate skin above the bed floor
+  rbox(B, 1.1, 0.04, 0.012, 0.01, M.trim, [0, 1.22, -2.545]); tag(rbox(B, 0.2, 0.04, 0.02, 0.01, M.chromeT, [0, 1.12, -2.535]), 'Tailgate handle');
   for (let i = -3; i <= 3; i++) box(B, 0.03, 0.01, 1.8, 'blackM', [i * 0.24, FT_FLOOR + 0.005, -1.58]);
   // grille, bumpers, plate
   const GR = std({ map: canvasTex(256, 96, (g, w, h) => { g.fillStyle = '#141516'; g.fillRect(0, 0, w, h); g.fillStyle = '#b9bec4'; for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 6, h); for (let y = 0; y < h; y += 24) g.fillRect(0, y, w, 5); }), metalness: 0.7, roughness: 0.35 });
@@ -4189,7 +4264,7 @@ const FTK = {
   collector: b => [0.23, 0.0, -0.22], exM: 'rust', portAlong: undefined,
   tenArm: [0.05, -0.05], starterP: [-0.17, -0.1, -0.31], filterP: [-0.15, -0.08, 0.2], filterQ: [-0.6, -0.8, 0], drainP: [0.05, -0.269, 0.2], dipstick: { p: [-0.21, 0.28, 0.05], L: 0.4 },
   thermo: { p: [0.06, 0.4, 0.36], out: [0, 0.03, 0.05], dir: [0, 0.6, 1] }, ectP: [0.06, 0.42, 0.32],
-  pcv: [[0.02, 0.445, -0.2], [0.06, 0.49, -0.15], [0.15, 0.48, -0.1], [0.2, 0.45, -0.08]],
+  pcv: [[0.02, 0.445, -0.2], [0.06, 0.49, -0.15], [0.15, 0.48, -0.1], [0.17, 0.456, -0.086]],
   dist: { p: [-0.18, 0.21, 0.04], d: [-0.55, 0.83, 0], capR: 0.055, module: 'tfi', name: 'Distributor & TFI module', req: [] }, coil: { p: [-0.19, 0.38, 0.27], kind: 'ecore', name: 'Ignition coil (E-core)' },
   wirePath: (c, T, td, E2, E) => [T, dzAdd(T, td, 0.03), [lerp(T[0], E2[0], 0.5) - 0.04, Math.max(T[1], E2[1]) + 0.03, lerp(T[2], ENG.cz[c], 0.6)], dzAdd(E2, [-1, 0.3, 0], 0.03), E2, E],
   mechFan: { r: 0.24, blades: 7, name: 'Fan clutch & fan blade' }, wpM: 'castAlu',
@@ -4206,7 +4281,7 @@ function definePartsF150() {
     bolts: inz.filter((z, i) => i % 2 === 0).map(z => [HW + 0.02, EI.y0 + 0.058, z, 1, 0, 0, 0.8]),
     build(g) { inz.forEach(z => tube(g, [[HW + 0.006, EI.y0 + 0.058, z], [HW + 0.06, EI.y0 + 0.07, z], [0.2, EI.y0 + 0.1, z * 0.92]], 0.019, 'castAlu', 16, 10)); rbox(g, 0.07, 0.06, EI.zF - EI.zR - 0.1, 0.02, 'castAlu', [0.215, EI.y0 + 0.1, 0]); mergeMeshes(g); } });
   part('plenum', { n: 'Upper intake plenum', sku: 'plenum', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['throttle_body', 'pcv', 'harness'], dir: [0, 1, 0],
-    bolts: [-0.2, 0, 0.2].map(z => [0.215, EI.y0 + 0.17, z, 0, 1, 0, 0.8]),
+    bolts: [-0.1875, 0.0375, 0.1875].map(z => [0.22, EI.y0 + 0.205, z, 0, 1, 0, 0.8]),
     build(g) { rbox(g, 0.11, 0.08, EI.zF - EI.zR - 0.04, 0.03, 'castAlu', [0.22, EI.y0 + 0.165, 0.01]); for (let i = -4; i <= 4; i++) box(g, 0.09, 0.006, 0.01, 'castAlu', [0.22, EI.y0 + 0.207, i * 0.075]); cylZ(g, 0.04, 0.05, 'castAlu', [0.22, EI.y0 + 0.165, EI.zF - 0.01], 20); mergeMeshes(g); } });
   part('throttle_body', { n: 'Throttle body', sku: 'throttle_body', sys: 'Fuel & air', par: 'E', p: [0.22, EI.y0 + 0.165, EI.zF + 0.04], bay: true, req: ['intake_tube'], dir: [0, 0.3, 1],
     bolts: [[0.04, 0.04, -0.02, 0, 0, 1, 0.7], [-0.04, 0.04, -0.02, 0, 0, 1, 0.7], [0.04, -0.04, -0.02, 0, 0, 1, 0.7], [-0.04, -0.04, -0.02, 0, 0, 1, 0.7]],
@@ -4288,9 +4363,9 @@ function buildBodyPrevia(C) {
     tag(rbox(B, 0.05, 0.42, 0.12, 0.02, 'tail', [s * 0.765, 1.02, -2.3], [0, s * 0.6, 0]), 'Tail light');
     tag(box(B, 0.1, 0.03, 0.5, M.chromeT, [s * 0.78, 1.77, -0.4]), 'Roof rack rail');
   });
-  tag(rbox(B, 0.9, 0.08, 0.03, 0.03, std({ map: TX.grille, roughness: 0.6 }), [0, 0.5, 2.5], [-0.25, 0, 0]), 'Grille');
+  tag(rbox(B, 0.9, 0.08, 0.03, 0.03, std({ map: TX.grille, roughness: 0.6 }), [0, 0.5, 2.508], [-0.25, 0, 0]), 'Grille');
   tag(rbox(B, 1.7, 0.13, 0.08, 0.04, M.trim, [0, 0.39, 2.47]), 'Front bumper'); tag(rbox(B, 1.66, 0.13, 0.08, 0.04, M.trim, [0, 0.43, -2.34]), 'Rear bumper');
-  rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.7, -2.37]);
+  rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.7, -2.363]);
   tag(rbox(B, 1.2, 0.03, 0.06, 0.012, M.trim, [0, 0.99, 1.83]), 'Cowl panel');
   bkLidGap(K, { half: 0.62, z0: 1.86, zf: x => 2.36, Y: (x, z) => PV_S.top(x, z) });
   // cabin: raised front floor over the engine with an access opening under the passenger seat
@@ -4299,13 +4374,13 @@ function buildBodyPrevia(C) {
   tag(box(B, 1.6, 0.14, 0.03, 'blackM', [0, PV_FL - 0.07, 0.3]), 'Floor step');
   rbox(B, 0.46, 0.1, 0.46, 0.04, 'seat', [0.42, PV_FL + 0.17, 0.7]); rbox(B, 0.46, 0.6, 0.11, 0.05, 'seat', [0.42, PV_FL + 0.48, 0.44], [-0.14, 0, 0]);
   [-0.55, -1.45].forEach(z => { rbox(B, 1.4, 0.12, 0.45, 0.05, 'seat', [0, 0.84, z]); rbox(B, 1.4, 0.5, 0.11, 0.05, 'seat', [0, 1.1, z - 0.25], [-0.15, 0, 0]); });
-  K.tag(rbox(B, 1.5, 0.18, 0.32, 0.06, M.interior, [0, 1.02, 1.56]), 'Dashboard'); const wg = new THREE.Group(); wg.position.set(0.42, 1.12, 1.28); wg.rotation.x = 0.95; B.add(wg); torus(wg, 0.17, 0.016, 'blackP', [0, 0, 0], null, 32, 8); cylAlong(B, 0.02, 0.02, [0.42, 1.12, 1.28], [0.42, 1.0, 1.5], 'blackP', 10);
+  K.tag(rbox(B, 1.5, 0.18, 0.32, 0.06, M.interior, [0, 1.02, 1.56]), 'Dashboard'); const wg = new THREE.Group(); wg.position.set(0.42, 1.12, 1.28); wg.rotation.x = 0.95; B.add(wg); torus(wg, 0.17, 0.016, 'blackP', [0, 0, 0], null, 32, 8); cylZ(wg, 0.042, 0.04, 'blackP', [0, 0, 0.01], 18); box(wg, 0.33, 0.026, 0.014, 'blackP', [0, -0.01, 0]); box(wg, 0.026, 0.16, 0.014, 'blackP', [0, -0.085, 0]); cylAlong(B, 0.02, 0.02, [0.42, 1.12, 1.28], [0.42, 1.0, 1.5], 'blackP', 10);
   // front service area under the short hood
   [1, -1].forEach(s => tag(extrudeX(B, [[1.7, 0.36], [1.7, 0.92], [2.3, 0.62], [2.3, 0.36]], 0.03, 'bay', 0, s * 0.74), 'Inner fender'));
   tag(box(B, 1.48, 0.38, 0.03, 'bay', [0, 0.72, 1.72]), 'Front bulkhead');
   bkChassis(K, { wellX: 0.76, wells: [[1.36, 0.33, 0.4, 0.3], [-1.5, 0.33, 0.4, 0.3]], rocker: [-1.15, 1.0], floorY: 0.3, floor: [-1.9, 1.5], floorW: 0.0001, railX: 0.42, railY: 0.3, railF: [1.0, 2.3], railR: [-2.2, -1.0], solidRear: true, rack: true, rackDz: -0.2,
     axles: [1.36, -1.5], wheelY: [0.33, 0.33], tank: [-0.35, 0.36, 0.0, 0.5, 0.18, 0.6],
-    exhaust: [[[0.0, 0.24, 0.55], [0.1, 0.24, 0.1], [0.2, 0.25, -0.2]], [[0.2, 0.25, -0.75], [0.3, 0.3, -1.6], [0.5, 0.3, -2.0]], [[0.5, 0.3, -2.18], [0.5, 0.3, -2.4]]], exR: 0.025,
+    exhaust: [[[0.0, 0.24, 0.55], [0.1, 0.24, 0.1], [0.2, 0.25, -0.2], [0.2, 0.25, -0.245]], [[0.2, 0.25, -0.75], [0.3, 0.3, -1.6], [0.5, 0.3, -2.0]], [[0.5, 0.3, -2.18], [0.5, 0.3, -2.4]]], exR: 0.025,
     mufflers: [[[0.5, 0.3, -2.06], 0.22, 0.12, 0.26]] });
   contactShadow(1.8, 4.8, 0.05);
 }
@@ -4322,7 +4397,7 @@ const PVK = {
   flex: { name: 'Flexplate & ring gear', req: ['trans'] }, collector: b => [-0.06, -0.21, -0.2], exM: 'steel',
   tenArm: [0.04, -0.04], starterP: [0.2, -0.06, -0.2], filterP: [0.17, -0.06, 0.12], filterQ: [0.7, -0.7, 0], drainP: [0.04, -0.229, -0.04],
   thermo: { p: [-0.02, 0.24, 0.27], out: [0, 0.02, 0.05], dir: [0, 0.5, 1] }, ectP: [-0.07, 0.24, 0.26], ckp: null, cmp: null,
-  pcv: [[-0.33, 0.12, -0.1], [-0.3, 0.2, -0.12], [-0.2, 0.26, -0.12], [-0.14, 0.27, -0.12]],
+  pcv: [[-0.33, 0.12, -0.1], [-0.3, 0.2, -0.12], [-0.2, 0.26, -0.12], [-0.14, 0.27, -0.12], [-0.137, 0.259, -0.121]],
   dist: { p: [-0.255, 0.149, EI_PRV_RZ()], d: [0, 0, -1], capR: 0.05, name: 'Distributor (cam-driven, rear of head)', vac: false, req: [] }, coil: { p: [-0.05, 0.3, -0.27], kind: 'ecore', name: 'Ignition coil' },
   wirePath: (c, T, td, E2, E) => [T, dzAdd(T, td, 0.04), [-0.41, 0.15, lerp(T[2], ENG.cz[c], 0.55)], [-0.43, 0.115, ENG.cz[c]], E2, E],
 };
@@ -4349,7 +4424,7 @@ function definePartsPrevia() {
   const railP = z => { const p = port(z); return [p[0] + 0.035, p[1] + 0.045, z]; };
   part('fuelrail', { n: 'Fuel delivery pipe', sku: 'fuelrail', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['plenum'], dir: [0, 1, 0],
     bolts: [0.12, -0.12].map(z => { const p = railP(z); return [p[0], p[1] + 0.012, z, 0, 1, 0, 0.6]; }),
-    build(g) { const a = railP(0.2), c = railP(-0.2); cylAlong(g, 0.008, 0.008, a, c, 'steel', 12); tube(g, [a, [a[0], a[1] + 0.01, 0.26], [0.0, 0.15, 0.32]], 0.005, 'steel', 14, 6); } });
+    build(g) { const a = railP(0.2), c = railP(-0.2); cylAlong(g, 0.008, 0.008, a, c, 'steel', 12); tube(g, [a, [a[0], a[1] + 0.01, 0.26], [0.0, 0.15, 0.32], [0.0, 0.26, 0.36], [0.0, 0.34, 0.37]], 0.005, 'steel', 20, 6); } }); // feed line runs up to the hard line under the floor
   [1, 2, 3, 4].forEach(c => { const p = port(ENG.cz[c]); part('injector_' + c, { n: `Fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'intake_base', p: [p[0] + 0.035, p[1] + 0.03, ENG.cz[c]], q: [0.3, 1, 0], bay: true, tool: 'hand', req: ['fuelrail'], dir: [0, 1, 0], meter: 'injector', steth: 'injector', cyl: c,
     build(g) { cyl(g, 0.0075, 0.0075, 0.03, 'darkP', [0, 0, 0], null, 14); cyl(g, 0.0055, 0.004, 0.012, 'steel', [0, -0.02, 0], null, 10); torus(g, 0.0075, 0.002, 'green', [0, 0.014, 0], [PI / 2, 0, 0], 14, 6); } }); });
   // remote oil filler and dipstick under the front service lid
@@ -4456,11 +4531,11 @@ function buildBody911(C) {
     rbox(hg, 0.27, 0.11, 0.03, 0.03, M.trim, [0, 0, -0.012]); rbox(hg, 0.25, 0.09, 0.01, 0.025, 'chrome', [0, 0, 0.002]); tag(rbox(hg, 0.26, 0.1, 0.02, 0.03, 'lens', [0, 0, 0.008]), 'Headlight'); cylZ(hg, 0.03, 0.02, 'chrome', [s * 0.06, 0.005, 0.006], 20); cylZ(hg, 0.018, 0.022, M.drl, [s * 0.06, 0.005, 0.008], 16); cylZ(hg, 0.026, 0.02, 'chrome', [s * -0.055, 0.005, 0.006], 20); rbox(hg, 0.22, 0.01, 0.012, 0.004, M.drl, [0, -0.036, 0.012]);
     tag(rbox(B, 0.2, 0.028, 0.02, 0.01, M.drl, [s * 0.58, 0.405, 2.13], [0, s * 0.35, 0]), 'Daytime running lamp');
     tag(rbox(B, 0.4, 0.06, 0.03, 0.02, 'tail', [s * 0.38, 0.712, -2.212], [0.22, s * -0.12, 0]), 'Tail light'); rbox(B, 0.36, 0.008, 0.01, 0.003, 'white', [s * 0.37, 0.69, -2.22], [0.22, s * -0.12, 0]); rbox(B, 0.12, 0.03, 0.03, 0.01, M.amberL, [s * 0.6, 0.66, -2.17], [0.2, s * -0.6, 0]);
-    tag(rbox(B, 0.08, 0.02, 0.012, 0.006, M.amberL, [s * 0.76, 0.52, 1.84], [0, s * 0.9, 0]), 'Side marker');
+    tag(rbox(B, 0.08, 0.02, 0.012, 0.006, M.amberL, [s * 0.858, 0.52, 1.84], [0, s * 0.9, 0]), 'Side marker');
   });
   // front: three intakes in the bumper, rear: louvered valance, plate, dual centre tips
   [[0, 0.36, 0.45], [0.42, 0.18, 0.43], [-0.42, 0.18, 0.43]].forEach(([x, w, y]) => tag(rbox(B, w, 0.1, 0.03, 0.03, vent, [x, y, 2.158 - Math.abs(x) * 0.09], [0, -x * 0.7, 0]), 'Bumper intake'));
-  tag(rbox(B, 1.1, 0.06, 0.03, 0.02, vent, [0, 0.42, -2.2]), 'Rear valance vent'); rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.57, -2.222]);
+  tag(rbox(B, 1.1, 0.06, 0.03, 0.02, vent, [0, 0.42, -2.214]), 'Rear valance vent'); rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.57, -2.222]);
   tag(rbox(B, 1.16, 0.035, 0.08, 0.012, M.trim, [0, 0.745, 0.65]), 'Cowl panel');
   bkLidGap(K, { half: P9_LH, z0: 0.68, zf: p9LidF, Y: p9LidY, rearGap: true });
   bkLidGap(K, { half: P9_EH, z0: -1.4, zf: p9EngF, Y: p9EngY, rearGap: true });
@@ -4470,7 +4545,7 @@ function buildBody911(C) {
   bkChassis(K, { wellX: 0.77, wells: [[1.2, 0.33, 0.39, 0.3], [-1.15, 0.335, 0.4, 0.36]], rocker: [-0.8, 0.84], floorY: 0.22, floor: [-0.8, 0.62], floorW: 0.56, tunnel: [-0.72, 0.62], tunnelH: 0.22,
     railX: 0.46, railY: 0.3, railF: [0.7, 1.9], railR: [-2.05, -1.38], diff: false, rack: true, rackDz: -0.16, axles: [1.2, -1.15], wheelY: [0.33, 0.335], tank: [0, 0.36, 0.82, 0.76, 0.13, 0.26],
     walls: [[1.16, 0.24, 0.03, [0, 0.78, -1.33], 'Engine bay bulkhead'], [1.1, 0.03, 0.56, [0, 0.66, -1.04], 'Rear seat pan'], [1.1, 0.4, 0.03, [0, 0.47, -0.76], 'Rear seat riser'],
-      [0.03, 0.32, 0.72, [0.6, 0.71, -1.72], 'Engine bay side wall'], [0.03, 0.32, 0.72, [-0.6, 0.71, -1.72], 'Engine bay side wall'], [1.16, 0.18, 0.03, [0, 0.62, -2.1], 'Rear panel'],
+      [0.03, 0.32, 0.72, [0.6, 0.71, -1.72], 'Engine bay side wall'], [0.03, 0.32, 0.72, [-0.6, 0.71, -1.72], 'Engine bay side wall'], [1.2, 0.18, 0.03, [0, 0.62, -2.09], 'Rear panel'],
       [1.1, 0.34, 0.03, [0, 0.56, 0.68], 'Front bulkhead'], [1.0, 0.02, 1.18, [0, 0.42, 1.28], 'Front trunk floor', M.interior], [0.03, 0.28, 1.12, [0.56, 0.56, 1.3], 'Front trunk side'], [0.03, 0.28, 1.12, [-0.56, 0.56, 1.3], 'Front trunk side']],
     exhaust: [[[0.3, 0.24, -1.96], [0.29, 0.27, -2.0], [0.22, 0.33, -2.03]], [[-0.3, 0.24, -1.96], [-0.29, 0.27, -2.0], [-0.22, 0.33, -2.03]], [[0.12, 0.33, -2.12], [0.12, 0.31, -2.18], [0.12, 0.31, -2.25]], [[-0.12, 0.33, -2.12], [-0.12, 0.31, -2.18], [-0.12, 0.31, -2.25]]], exR: 0.028, exM: M.exDark || (M.exDark = std({ color: 0x55585c, metalness: 0.75, roughness: 0.4 })),
     mufflers: [[[0, 0.37, -2.07], 0.86, 0.13, 0.12]] });
@@ -4496,8 +4571,8 @@ const P9K = {
   tenArm: [0.045, -0.035], starterP: [0.17, -0.05, -0.32], starterDir: [0.5, -1, 0], filterP: [-0.08, -0.16, -0.12], filterQ: [0, -1, 0], filterM: 'blackP', drainP: [0.05, -0.221, 0.08],
   thermo: { p: [-0.02, -0.12, 0.25], out: [0, -0.03, 0.05], dir: [0, -1, 0.3], bay: false, lift: true }, ectP: [0.06, -0.125, 0.23],
   ckp: { p: [-0.1, -0.09, -0.2], lift: true }, cmp: { p: [0.3, 0.07, 0.262], dir: [0, 0.3, 1] },
-  pcv: [[-0.1, 0.25, -0.05], [-0.13, 0.28, 0.0], [-0.12, 0.3, 0.06], [-0.06, 0.29, 0.1]],
-  harnessBuild(g) { EI.banks.forEach(b => { const p = z => BP(b, -EI.headW / 2 - 0.03, EI.headTop - 0.02, z); tube(g, [p(0.2), p(0.08), p(-0.08), p(-0.2), [b.ax[0] * 0.12, 0.26, -0.24]], 0.007, 'blackP', 24, 6); b.cyls.forEach(c => rbox(g, 0.016, 0.014, 0.02, 0.003, 'darkP', p(ENG.cz[c]))); }); },
+  pcv: [[-0.1, 0.25, -0.05], [-0.13, 0.28, 0.0], [-0.12, 0.3, 0.06], [-0.06, 0.29, 0.1], [-0.061, 0.277, 0.1]],
+  harnessBuild(g) { EI.banks.forEach(b => { const p = z => BP(b, -EI.headW / 2 - 0.03, EI.headTop - 0.02, z), q = z => BP(b, -EI.headW / 2 + 0.004, EI.headTop - 0.02, z); tube(g, [q(0.2), p(0.17), p(0.08), p(-0.08), p(-0.2), [b.ax[0] * 0.12, 0.26, -0.24], [b.ax[0] * 0.1, 0.258, -0.25]], 0.007, 'blackP', 24, 6); b.cyls.forEach(c => rbox(g, 0.016, 0.014, 0.02, 0.003, 'darkP', p(ENG.cz[c]))); }); rbox(g, 0.22, 0.026, 0.034, 0.008, 'blackP', [0, 0.258, -0.25]); }, // harness trunk joining both banks
 };
 function defineParts911() {
   parts911Body();
@@ -4638,7 +4713,7 @@ function buildBodyMiata(C) {
     const hg = new THREE.Group(); hg.position.set(s * 0.53, 0.6, 1.875); hg.rotation.set(-0.55, s * 0.5, s * 0.08); B.add(hg);
     rbox(hg, 0.25, 0.085, 0.05, 0.04, M.trim, [0, 0, -0.012]); tag(rbox(hg, 0.24, 0.076, 0.04, 0.036, 'lens', [0, 0.001, -0.002]), 'Headlight');
     [-0.065, 0.05].forEach(x => { cylZ(hg, 0.024, 0.03, 'chrome', [s * x, 0.002, -0.004], 20); sph(hg, 0.014, 'bulb', [s * x, 0.002, 0.012]); }); box(hg, 0.2, 0.005, 0.004, M.drl, [0, -0.03, 0.017]);
-    tag(rbox(B, 0.09, 0.024, 0.03, 0.01, M.amberL, [s * 0.6, 0.44, 1.875], [0, s * 0.6, 0]), 'Turn signal');
+    tag(rbox(B, 0.09, 0.024, 0.03, 0.01, M.amberL, [s * 0.6, 0.44, 1.94], [0, s * 0.6, 0]), 'Turn signal');
     tag(rbox(B, 0.012, 0.022, 0.07, 0.006, M.amberL, [s * (bkSideX(K, 0.56, 1.58) + 0.004), 0.56, 1.58]), 'Side marker');
     // tail: slim rounded lamps either side of the plate recess
     tag(rbox(B, 0.32, 0.066, 0.05, 0.03, 'tail', [s * 0.44, 0.63, -1.982], [0.05, s * -0.22, 0]), 'Tail light'); rbox(B, 0.08, 0.046, 0.012, 0.018, 'white', [s * 0.34, 0.63, -2.007], [0.05, s * -0.22, 0]); rbox(B, 0.07, 0.046, 0.012, 0.018, M.amberL, [s * 0.555, 0.63, -1.98], [0.05, s * -0.3, 0]); box(B, 0.26, 0.006, 0.004, 'tail', [s * 0.44, 0.648, -2.008], [0.05, s * -0.22, 0]);
@@ -4654,12 +4729,11 @@ function buildBodyMiata(C) {
   rbox(B, 0.34, 0.17, 0.02, 0.02, M.trim, [0, 0.52, -1.995]); rbox(B, 0.3, 0.15, 0.008, 0.008, M.plate || (M.plate = std({ map: canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c3c7a'; g.font = '700 64px Barlow Condensed, Arial Narrow'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WRN 4B4Y', w / 2, h / 2 + 4); g.fillStyle = '#b01c1c'; g.font = '600 18px Barlow'; g.fillText('ALABAMA', w / 2, 16); }), roughness: 0.5 })), [0, 0.52, -2.006]);
   tag(cylZ(B, 0.036, 0.1, 'chrome', [-0.42, 0.27, -1.98], 20), 'Exhaust tip'); cylZ(B, 0.029, 0.105, 'blackM', [-0.42, 0.27, -1.98], 18);
   tag(rbox(B, 1.24, 0.035, 0.08, 0.012, M.trim, [0, miSh(0.44) + 0.01, 0.445], [0.1, 0, 0]), 'Cowl panel');
-  tag(rbox(B, 0.62, 0.02, 0.05, 0.01, 'paint', [0, miDeckY(-1.8) + 0.018, -1.8], [-0.15, 0, 0]), 'Trunk lip spoiler');
   bkLidGap(K, { half: MI_HH, z0: 0.47, zf: miHoodF, Y: miHoodY });
   bkLidGap(K, { half: MI_TH, z0: MI_TK, zf: miTrunkF, Y: (x, z) => MI_S.top(x, z), rearGap: true });
   // cabin
   bkInterior(K, { seats: [[0.3, 0.22, -0.32, 0.44], [-0.3, 0.22, -0.32, 0.44]], dash: [0.72, 0.28, 1.3], wheel: [0.3, 0.76, 0.04], console: [0.36, 0.55, 0.2, -0.05], wheelTilt: 0.55 });
-  [1, -1].forEach(s => tag(box(B, 0.03, 0.32, 0.9, M.interior, [s * 0.69, 0.56, -0.05]), 'Door trim panel'));
+  [1, -1].forEach(s => tag(box(B, 0.143, 0.32, 0.9, M.interior, [s * 0.7465, 0.56, -0.05]), 'Door trim panel'));
   tag(box(B, 1.36, 0.5, 0.03, M.interior, [0, 0.58, -0.66]), 'Rear bulkhead');
   // engine bay structure
   bkBay(K, { z0: 0.47, z1: 1.66, x: 0.6, top: z => miHoodY(0.6, clamp(z, 0.47, 1.8)) - 0.045, bot: 0.24, radY: [0.27, 0.6], towers: [1.13, 0.56], fwY: 0.62, fwH: 0.34 });
@@ -4672,7 +4746,7 @@ function buildBodyMiata(C) {
 }
 function partsMiataBody() {
   bkLid('hood', 'Hood', { half: MI_HH - 0.01, z0: 0.47, zf: x => miHoodF(x) - 0.008, Y: miHoodY, ang: 1.2, pad: true });
-  bkLid('trunk', 'Trunk lid', { half: MI_TH - 0.01, z0: MI_TK, zf: x => miTrunkF(x) + 0.008, Y: (x, z) => MI_S.top(x, z), ang: 1.1, bay: false });
+  bkLid('trunk', 'Trunk lid', { half: MI_TH - 0.01, z0: MI_TK, zf: x => miTrunkF(x) + 0.008, Y: (x, z) => MI_S.top(x, z), ang: 1.1, bay: false, extra: (g, P) => rbox(g, 0.62, 0.02, 0.05, 0.01, 'paint', P(0, -1.8, 0.008), [-0.15, 0, 0]) }); // lip spoiler rides on the lid
 }
 // ----- engine -----
 const MIK = {
@@ -4685,11 +4759,11 @@ const MIK = {
   dipstick: { p: [-0.13, 0.33, 0.02], L: 0.34, pull: [-0.04, 0.22, 0] },
   thermo: { p: [-0.065, 0.29, -0.262], out: [-0.035, 0.022, -0.035], dir: [0, 0.35, -1] }, ectP: [-0.012, 0.3, -0.255], ectName: 'Coolant temperature (ECT) sensor',
   ckp: { p: [0.09, -0.04, 0.3], dir: [1, -0.3, 0] }, cmp: null,
-  pcv: [[0.07, 0.39, -0.12], [0.1, 0.41, -0.09], [0.16, 0.38, -0.05], [0.19, 0.33, -0.04]],
+  pcv: [[0.07, 0.39, -0.12], [0.1, 0.41, -0.09], [0.16, 0.38, -0.05], [0.19, 0.33, -0.04], [0.19, 0.318, -0.04]],
   pack: { p: [0.085, 0.355, -0.3], d: [0.25, 1, -0.2], along: [0, 0, 1], sp: 0.026, order: [1, 2, 3, 4], name: 'Ignition coil pack (coil A = 1 & 4, coil B = 2 & 3)',
     wirePath: (c, T, td, E2, E) => { const i = c - 1, x = 0.07 + i * 0.007; return [T, dzAdd(T, td, 0.03), [x + 0.01, 0.42, T[2] + 0.05], [x, 0.418, ENG.cz[c] - 0.03], [0.03, 0.43, ENG.cz[c] - 0.004], dzAdd(E2, [0, 1, 0], 0.022), E2, E]; },
     bracket(g, loc) { box(g, 0.06, 0.008, 0.11, 'castAlu', [0, -0.022, 0]); } },
-  harnessBuild(g) { const p = z => [0.12, 0.33, z]; tube(g, [p(0.2), p(0.1), p(0), p(-0.1), p(-0.22), [0.1, 0.3, -0.29]], 0.007, 'blackP', 24, 6); [1, 2, 3, 4].forEach(c => rbox(g, 0.016, 0.014, 0.02, 0.003, 'darkP', [0.12, 0.33, ENG.cz[c]])); mergeMeshes(g); },
+  harnessBuild(g) { const p = z => [0.12, 0.33, z]; tube(g, [[0.136, 0.327, 0.2], p(0.18), p(0.1), p(0), p(-0.1), p(-0.22), [0.1, 0.3, -0.29], [0.105, 0.321, -0.294]], 0.007, 'blackP', 24, 6); [1, 2, 3, 4].forEach(c => rbox(g, 0.016, 0.014, 0.02, 0.003, 'darkP', [0.12, 0.33, ENG.cz[c]])); mergeMeshes(g); },
 };
 function buildFixedMiata(E, C) {
   const tag = (o, n) => { o.userData.fixed = n; return o; };
@@ -4736,7 +4810,7 @@ function definePartsMiata() {
 function buildExtrasMiata(C, E) {
   const t = (o, n) => { o.userData.fixed = n; return o; };
   t(box(C, 0.22, 0.012, 0.18, 'blackM', [-0.4, 0.53, -1.5]), 'Battery tray');
-  t(box(C, 0.1, 0.05, 0.62, 'alu', [0.0, 0.2, -0.62]), 'Power plant frame (gearbox to differential)');
+  t(box(C, 0.1, 0.05, 1.09, 'alu', [0.0, 0.2, -0.478]), 'Power plant frame (gearbox to differential)');
   t(rbox(C, 0.6, 0.32, 0.03, 0.02, 'blackM', [0, 0.46, 1.6], [-0.4, 0, 0]), 'Fan shroud');
   t(rbox(C, 0.1, 0.18, 0.16, 0.02, 'alu', [-0.17, 0.25, 0.62]), 'Exhaust manifold heat shield');
 }
@@ -4811,10 +4885,10 @@ function buildBodyFirebird(C) {
     const hg = new THREE.Group(); hg.position.set(s * 0.5, FB_S.top(0.5, 2.37) - 0.035, 2.375); hg.rotation.set(-0.42, s * 0.5, s * 0.03); B.add(hg);
     rbox(hg, 0.3, 0.062, 0.06, 0.024, M.trim, [0, 0, -0.012]); tag(rbox(hg, 0.29, 0.052, 0.05, 0.022, 'lens', [0, 0.001, -0.002]), 'Headlight');
     [-0.08, 0.0, 0.08].forEach(x => { cylZ(hg, 0.017, 0.04, 'chrome', [s * x, 0.002, 0.0], 18); sph(hg, 0.011, 'bulb', [s * x, 0.002, 0.02]); }); box(hg, 0.25, 0.004, 0.004, M.drl, [0, -0.02, 0.023]);
-    tag(rbox(B, 0.14, 0.04, 0.03, 0.014, M.amberL, [s * 0.5, 0.4, 2.36], [0, s * 0.5, 0]), 'Turn signal'); tag(cylZ(B, 0.028, 0.03, 'lens', [s * 0.36, 0.33, 2.42], 18), 'Fog lamp');
+    tag(rbox(B, 0.14, 0.04, 0.03, 0.014, M.amberL, [s * 0.5, 0.4, 2.36], [0, s * 0.5, 0]), 'Turn signal'); tag(cylZ(B, 0.028, 0.03, 'lens', [s * 0.36, 0.325, 2.41], 18), 'Fog lamp');
     tag(rbox(B, 0.012, 0.02, 0.08, 0.006, M.amberL, [s * (bkSideX(K, 0.55, 1.85) + 0.004), 0.55, 1.85]), 'Side marker');
     // tail lamps: two wide units, dark centre panel between them
-    tag(rbox(B, 0.5, 0.11, 0.05, 0.02, 'tail', [s * 0.5, 0.74, -2.44], [0.08, s * -0.14, 0]), 'Tail light'); for (let i = 0; i < 5; i++) box(B, 0.006, 0.09, 0.006, M.trim, [s * (0.3 + i * 0.09), 0.74, -2.468], [0.08, s * -0.14, 0]); rbox(B, 0.1, 0.05, 0.012, 0.012, 'white', [s * 0.33, 0.715, -2.466], [0.08, s * -0.14, 0]);
+    { const tl = tag(rbox(B, 0.5, 0.11, 0.05, 0.02, 'tail', [s * 0.5, 0.74, -2.44], [0.08, s * -0.14, 0]), 'Tail light'); for (let i = 0; i < 5; i++) box(tl, 0.006, 0.09, 0.006, M.trim, [s * (i * 0.09 - 0.2), 0, -0.026]); rbox(tl, 0.1, 0.05, 0.012, 0.012, 'white', [s * -0.17, -0.025, -0.028]); }
     tag(rbox(B, 0.012, 0.02, 0.08, 0.006, 'tail', [s * (bkSideX(K, 0.6, -2.15) + 0.004), 0.6, -2.15]), 'Side marker');
     tag(box(B, 0.035, 0.06, 2.1, M.trim, [s * 0.935, 0.235, -0.02]), 'Rocker panel');
     // rear wing: pedestals and blade across the tail
@@ -4829,18 +4903,18 @@ function buildBodyFirebird(C) {
   tag(rbox(B, 0.62, 0.07, 0.05, 0.03, GR, [0, 0.39, 2.478], [-0.1, 0, 0]), 'Lower grille'); rbox(B, 0.66, 0.088, 0.04, 0.04, M.trim, [0, 0.39, 2.47], [-0.1, 0, 0]);
   tag(box(B, 1.5, 0.014, 0.12, M.trim, [0, 0.29, 2.34]), 'Front air dam');
   rbox(B, 0.34, 0.17, 0.02, 0.02, M.trim, [0, 0.55, -2.45]); rbox(B, 0.3, 0.15, 0.008, 0.008, M.plate || (M.plate = std({ map: canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c3c7a'; g.font = '700 64px Barlow Condensed, Arial Narrow'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WRN 4B4Y', w / 2, h / 2 + 4); g.fillStyle = '#b01c1c'; g.font = '600 18px Barlow'; g.fillText('ALABAMA', w / 2, 16); }), roughness: 0.5 })), [0, 0.55, -2.462]);
-  tag(rbox(B, 1.3, 0.08, 0.05, 0.02, M.trim, [0, 0.4, -2.41]), 'Rear valance');
+  tag(rbox(B, 1.3, 0.08, 0.05, 0.02, M.trim, [0, 0.4, -2.43]), 'Rear valance');
   [0.4, 0.53].forEach(x => { tag(cylZ(B, 0.04, 0.12, 'chrome', [x, 0.31, -2.43], 20), 'Exhaust tip'); cylZ(B, 0.033, 0.125, 'blackM', [x, 0.31, -2.43], 18); });
   tag(rbox(B, 1.36, 0.035, 0.1, 0.015, M.trim, [0, fbSh(0.6) + 0.012, 0.6], [0.15, 0, 0]), 'Cowl panel');
   bkLidGap(K, { half: FB_HH, z0: FB_HZ, zf: fbHoodF, Y: fbHoodY });
   // hatch outline around the big rear glass
-  [1, -1].forEach(s => bkSeamPath(K, [-1.0, -1.3, -1.6, -1.85, -2.05].map(z => [s * (z < FB_Z1 ? 0.7 : FB_G.rw(z) + 0.035), (z < FB_Z1 ? fbDeckY(z) : FB_G.roof(z)) + 0.003, z])));
-  bkSeamPath(K, [-0.7, -0.35, 0, 0.35, 0.7].map(x => [x, fbDeckY(-2.33) + 0.0, -2.33]));
+  [1, -1].forEach(s => bkSeamPath(K, [-1.0, -1.15, -1.3, -1.45, -1.6, -1.72, -1.85, -1.95, -2.05].map(z => { const x = s * (z < FB_Z1 ? 0.7 : FB_G.rw(z) + 0.02); return [x, bkSnapY(K, x, z, 0.0015) ?? fbDeckY(z), z]; })));
+  bkSeamPath(K, [-0.7, -0.525, -0.35, -0.175, 0, 0.175, 0.35, 0.525, 0.7].map(x => [x, bkSnapY(K, x, -2.33, 0.0015) ?? fbDeckY(-2.33), -2.33]));
   bkInterior(K, { seats: [[0.38, 0.24, -0.5], [-0.38, 0.24, -0.5]], bench: [0.3, -1.2, 1.0], dash: [0.8, 0.22, 1.5], wheel: [0.38, 0.86, -0.06], console: [0.42, 0.62, 0.15, -0.4] });
   bkBay(K, { z0: FB_HZ, z1: 2.0, x: 0.68, top: z => fbHoodY(0.68, clamp(z, FB_HZ, 2.08)) - 0.05, bot: 0.28, radY: [0.3, 0.6], towers: [1.28, 0.66], fwY: 0.68 });
   bkChassis(K, { wellX: 0.85, wells: [[1.28, 0.326, 0.39, 0.34], [-1.285, 0.326, 0.395, 0.35]], rocker: [-0.95, 0.95], floorY: 0.17, floor: [-1.05, 0.55], floorW: 0.62, tunnel: [-1.1, 0.6], tunnelH: 0.3, railX: 0.5, railY: 0.24, railF: [0.6, 2.25], railR: [-2.2, -1.1],
     axles: [1.28, -1.285], wheelY: [0.326, 0.326], tank: [0, 0.32, -0.85, 0.8, 0.2, 0.42], shockM: 'blackM', solidRear: true,
-    walls: [[1.5, 0.03, 0.62, [0, 0.55, -1.95], 'Hatch floor', 'blackM'], [1.5, 0.4, 0.03, [0, 0.75, -1.6], 'Rear seat back', M.interior]],
+    walls: [[1.5, 0.03, 0.65, [0, 0.535, -1.935], 'Hatch floor', 'blackM'], [1.5, 0.4, 0.03, [0, 0.75, -1.6], 'Rear seat back', M.interior]],
     exhaust: [[[0.36, 0.33, 0.96], [0.34, 0.26, 0.82], [0.3, 0.21, 0.66]], [[-0.36, 0.33, 0.96], [-0.34, 0.26, 0.82], [-0.3, 0.21, 0.66]], [[0.28, 0.21, 0.2], [0.1, 0.2, -0.06], [0.0, 0.2, -0.2]], [[-0.28, 0.21, 0.2], [-0.1, 0.2, -0.06], [0.0, 0.2, -0.2]], [[0.0, 0.2, -0.2], [0.04, 0.21, -1.0], [0.18, 0.25, -1.7], [0.22, 0.27, -1.85]], [[0.4, 0.3, -2.17], [0.4, 0.31, -2.38]], [[0.53, 0.3, -2.17], [0.53, 0.31, -2.38]]],
     mufflers: [[[0.32, 0.27, -2.02], 0.46, 0.14, 0.3]] });
   contactShadow(1.98, 5.0, -0.02);
@@ -4864,7 +4938,7 @@ const FBK = {
   tenArm: [-0.05, -0.05], starterP: [-0.21, -0.1, -0.2], filterP: [-0.11, -0.2, 0.14], filterQ: [-0.25, -1, 0.35], drainP: [0.06, -0.268, -0.02], dipstick: { p: [0.38, 0.24, -0.22], L: 0.3 },
   ckp: { p: [-0.18, -0.07, -0.22] }, cmp: { p: [0, 0.2, -0.32], dir: [0, 0.25, -1] }, thermo: { p: [-0.075, 0.17, 0.37], out: [0, 0.045, 0.05], dir: [0, 0.5, 1] }, ectP: [0.2, 0.215, 0.265],
   pcv: [[-0.18, 0.43, -0.12], [-0.16, 0.47, -0.08], [-0.08, 0.47, -0.06], [-0.03, 0.455, -0.06]],
-  harnessBuild(g) { EI.banks.forEach(b => { const p = z => BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, z); tube(g, [p(0.24), p(0.08), p(-0.1), p(-0.24), [b.s * 0.08, 0.42, -0.29]], 0.007, 'blackP', 24, 6); b.cyls.forEach(c => { const q = BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, ENG.cz[c]); rbox(g, 0.014, 0.012, 0.018, 0.003, 'darkP', q); }); }); tube(g, [[-0.16, 0.39, 0.25], [0, 0.42, 0.27], [0.16, 0.39, 0.25]], 0.007, 'blackP', 16, 6); rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [0.08, 0.42, -0.31]); mergeMeshes(g); },
+  harnessBuild(g) { EI.banks.forEach(b => { const p = z => BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, z), p0 = p(0.24), sx = Math.sign(p0[0]); tube(g, [[p0[0] + sx * 0.016, p0[1] - 0.014, p0[2] - 0.004], p0, p(0.08), p(-0.1), p(-0.24), [b.s * 0.07, 0.42, -0.29], [0.065, 0.42, -0.305]], 0.007, 'blackP', 24, 6); b.cyls.forEach(c => { const q = BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, ENG.cz[c]); rbox(g, 0.014, 0.012, 0.018, 0.003, 'darkP', q); }); }); tube(g, [[-0.157, 0.37, 0.221], [-0.16, 0.39, 0.25], [0, 0.42, 0.27], [0.16, 0.39, 0.25], [0.157, 0.37, 0.221]], 0.007, 'blackP', 20, 6); rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [0.08, 0.42, -0.31]); mergeMeshes(g); },
 };
 function buildFixedFirebird(E, C) {
   const tag = (o, n) => { o.userData.fixed = n; return o; };
@@ -4978,7 +5052,7 @@ function buildBodyRS(C) {
     tag(rbox(B, 0.05, 0.05, 2.0, 0.012, CF, [s * 0.92, 0.2, -0.0]), 'Side skirt');
     // tail: full-width light bar pieces
     tag(rbox(B, 0.4, 0.05, 0.03, 0.018, 'tail', [s * 0.38, 0.715, -2.212], [0.22, s * -0.12, 0]), 'Tail light'); rbox(B, 0.36, 0.008, 0.01, 0.003, 'white', [s * 0.37, 0.695, -2.22], [0.22, s * -0.12, 0]); rbox(B, 0.12, 0.03, 0.03, 0.01, M.amberL, [s * 0.6, 0.665, -2.17], [0.2, s * -0.6, 0]);
-    tag(rbox(B, 0.08, 0.02, 0.012, 0.006, M.amberL, [s * 0.79, 0.5, 1.84], [0, s * 0.9, 0]), 'Side marker');
+    tag(rbox(B, 0.08, 0.02, 0.012, 0.006, M.amberL, [s * 0.879, 0.5, 1.84], [0, s * 0.9, 0]), 'Side marker');
     // roof fins
     tag(rbox(B, 0.006, 0.02, 0.5, 0.003, CF, [s * 0.36, P9_G.roof(-0.35) + 0.012, -0.38]), 'Roof fin');
     // rear-axle steering actuator, halfshaft
@@ -4990,7 +5064,7 @@ function buildBodyRS(C) {
   tag(rbox(B, 1.6, 0.014, 0.16, 0.006, CF, [0, 0.245, 2.07]), 'Front splitter'); [1, -1].forEach(s => rbox(B, 0.01, 0.05, 0.12, 0.004, CF, [s * 0.5, 0.225, 2.08]));
   // rear: carbon diffuser with strakes, louvred valance, plate, twin titanium tips
   tag(rbox(B, 1.3, 0.016, 0.32, 0.006, CF, [0, 0.3, -2.07], [-0.16, 0, 0]), 'Rear diffuser'); for (let i = -3; i <= 3; i++) if (i) rbox(B, 0.008, 0.05, 0.28, 0.003, CF, [i * 0.17, 0.285, -2.08], [-0.16, 0, 0]);
-  tag(rbox(B, 1.1, 0.06, 0.03, 0.02, vent, [0, 0.43, -2.2]), 'Rear valance vent'); rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.57, -2.222]);
+  tag(rbox(B, 1.1, 0.06, 0.03, 0.02, vent, [0, 0.43, -2.21]), 'Rear valance vent'); rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.57, -2.222]);
   [1, -1].forEach(s => { tag(cylZ(B, 0.04, 0.08, M.rsTi, [s * 0.1, 0.31, -2.26], 22), 'Exhaust tip'); cylZ(B, 0.033, 0.085, 'blackM', [s * 0.1, 0.31, -2.26], 18); });
   tag(rbox(B, 1.16, 0.035, 0.08, 0.012, M.trim, [0, 0.745, 0.65]), 'Cowl panel');
   bkLidGap(K, { half: P9_LH, z0: 0.68, zf: p9LidF, Y: p9LidY, rearGap: true });
@@ -5004,7 +5078,7 @@ function buildBodyRS(C) {
   bkChassis(K, { wellX: 0.79, wells: [[1.2, 0.35, 0.41, 0.32], [-1.15, 0.367, 0.425, 0.38]], rocker: [-0.8, 0.84], floorY: 0.2, floor: [-0.8, 0.62], floorW: 0.56, tunnel: [-0.72, 0.62], tunnelH: 0.2,
     railX: 0.46, railY: 0.28, railF: [0.7, 1.9], railR: [-2.05, -1.38], diff: false, rack: true, rackDz: -0.16, axles: [1.2, -1.15], wheelY: [0.35, 0.367], tank: [0, 0.36, 0.86, 0.76, 0.13, 0.24], shockM: 'yellow',
     walls: [[1.16, 0.24, 0.03, [0, 0.78, -1.33], 'Engine bay bulkhead'], [1.1, 0.03, 0.56, [0, 0.66, -1.04], 'Rear shelf'], [1.1, 0.4, 0.03, [0, 0.47, -0.76], 'Rear seat delete panel'],
-      [0.03, 0.32, 0.72, [0.6, 0.71, -1.72], 'Engine bay side wall'], [0.03, 0.32, 0.72, [-0.6, 0.71, -1.72], 'Engine bay side wall'], [1.16, 0.18, 0.03, [0, 0.62, -2.1], 'Rear panel'],
+      [0.03, 0.32, 0.72, [0.6, 0.71, -1.72], 'Engine bay side wall'], [0.03, 0.32, 0.72, [-0.6, 0.71, -1.72], 'Engine bay side wall'], [1.2, 0.18, 0.03, [0, 0.62, -2.09], 'Rear panel'],
       [1.1, 0.34, 0.03, [0, 0.56, 0.68], 'Front bulkhead'], [1.0, 0.02, 0.6, [0, 0.42, 1.0], 'Front compartment floor', M.interior], [0.03, 0.28, 1.12, [0.56, 0.56, 1.3], 'Radiator duct side'], [0.03, 0.28, 1.12, [-0.56, 0.56, 1.3], 'Radiator duct side']],
     exhaust: [[[0.3, 0.24, -1.96], [0.29, 0.27, -2.0], [0.22, 0.33, -2.03]], [[-0.3, 0.24, -1.96], [-0.29, 0.27, -2.0], [-0.22, 0.33, -2.03]], [[0.1, 0.33, -2.12], [0.1, 0.31, -2.18], [0.1, 0.31, -2.23]], [[-0.1, 0.33, -2.12], [-0.1, 0.31, -2.18], [-0.1, 0.31, -2.23]]], exR: 0.028, exM: M.rsTi,
     mufflers: [[[0, 0.37, -2.07], 0.86, 0.13, 0.12]] });
