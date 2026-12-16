@@ -970,7 +970,7 @@ const dtcText = k => (VS && VS.dtc && VS.dtc[k]) || DTC[k] || 'Manufacturer-spec
 function dtcList() {
   const n = VS.cyl, out = [];
   for (const k of Object.keys({ ...DTC, ...(VS.dtc || {}) }).sort()) {
-    const m = k.match(/^P0(20|30|35)(\d)$/); if (m && (+m[2] > n || (m[1] === '35' && VS.ign === 'pack' && +m[2] > 3))) continue;
+    const m = k.match(/^P0(20|30|35)(\d)$/); if (m && (+m[2] > n || (m[1] === '35' && VS.ign === 'pack' && +m[2] > packPairs().length))) continue;
     if (/^P04[23]0$/.test(k) && !has('cat_1')) continue;
     if (k === 'P0299' && !has('turbo_l')) continue;
     if (k === 'P0102' && !has('maf')) continue;
@@ -1407,6 +1407,8 @@ function kitECU(L) {
     build(g) { rbox(g, 0.2, 0.05, 0.14, 0.008, L.m || 'alu', [0, 0, 0]); for (let i = 0; i < 6; i++) box(g, 0.18, 0.006, 0.006, 'castAlu', [0, 0.027, -0.05 + i * 0.02]); rbox(g, 0.14, 0.035, 0.03, 0.005, 'blackP', [0, 0, 0.08]); tube(g, [[0, 0, 0.095], [0, 0.0, 0.13], [0.04, -0.02, 0.17]], 0.012, 'blackP', 12, 8); } });
 }
 // ----- radiator + petcock + fan. L.p centre, L.tilt (rad, top leaning back), L.w, L.h
+// car-space end of a radiator hose port: radiator at p tilted about x, port at local (x, y)
+const radPort = (p, tilt, x, y, ext = 0.065) => [p[0] + x, p[1] + y * Math.cos(tilt) + ext * Math.sin(tilt), p[2] + y * Math.sin(tilt) - ext * Math.cos(tilt)];
 function kitRadiator(L) {
   const w = L.w || 0.66, h = L.h || 0.42, r = [L.tilt || 0, 0, 0];
   part('radiator', { n: 'Radiator', sku: 'radiator', sys: 'Cooling', par: 'C', p: L.p, r, bay: L.bay, req: ['hose_upper', 'hose_lower', ...(L.noFan ? [] : ['fan'])], drain: 'coolant', dir: [0, 1, 0],
@@ -1832,7 +1834,7 @@ function onJobGT3(j) {
 }
 
 VEH.gt3 = {
-  id: 'gt3', short: 'GT3 race car', name: 'Mustang GT3 race car (5.4L V8)', title: 'Mustang GT3 race car', scan: 'GT3 RACE ECU · DIAG', manual: 'GT3 race car – 5.4L DOHC V8, dry sump',
+  id: 'gt3', drySump: true, short: 'GT3 race car', name: 'Mustang GT3 race car (5.4L V8)', title: 'Mustang GT3 race car', scan: 'GT3 RACE ECU · DIAG', manual: 'GT3 race car – 5.4L DOHC V8, dry sump',
   cyl: 8, ign: 'cop', eng: () => ENG_GT3, build: { body: buildBodyGT3, fixed: (E, C) => buildV8Fixed(E, C, GT3K), parts: definePartsGT3, extras: buildExtrasGT3 }, onJob: onJobGT3,
   psi: 21, hoodName: 'hood', hoodBtn: 'hood', labor: 1.8, deposit: 12000, seize: 9500, padTop: 0.15, oilFill: 'oilcap', oilFillTxt: 'the dry-sump oil tank (open its cap first)', team: true, dtc: COP_DTC, mafMul: 1.6,
   tips: [[0.98, 0.2, -0.88, [0.5, 0, -0.1]], [-0.98, 0.2, -0.88, [-0.5, 0, -0.1]]], steam: [0, 0.9, 1.5], prop: [[0.55, 0.72, 2.0], [0.55, 2.05, 1.05]], jumpBox: [-0.2, 0.25, -0.15], charger: [-0.18, 0.26, 0.28],
@@ -2056,7 +2058,7 @@ function buildExtrasZR1(C, E) {
   });
 }
 VEH.zr1 = {
-  id: 'zr1', short: 'Corvette ZR1', name: 'C8 Corvette ZR1 (5.5L twin-turbo V8)', title: 'C8 Corvette ZR1', scan: 'ZR1 5.5L TT', manual: 'C8 Corvette ZR1 – 5.5L twin-turbo DOHC V8, mid-engine',
+  id: 'zr1', drySump: true, short: 'Corvette ZR1', name: 'C8 Corvette ZR1 (5.5L twin-turbo V8)', title: 'C8 Corvette ZR1', scan: 'ZR1 5.5L TT', manual: 'C8 Corvette ZR1 – 5.5L twin-turbo DOHC V8, mid-engine',
   complaints: { shifting: ['TRANSMISSION SERVICE message on the dash. Shifts are slow and harsh, and twice it dropped into limp mode on the highway.'], slipping: ['Under hard acceleration the revs flare on the upshifts and the transmission light comes on. It feels like it is slipping.'] },
   cyl: 8, ign: 'cop', eng: () => ENG_ZR1, build: { body: buildBodyZR1, fixed: (E, C) => buildV8Fixed(E, C, ZR1K), parts: definePartsZR1, extras: buildExtrasZR1 },
   psi: 30, hoodName: 'engine cover', hoodBtn: 'engine lid', labor: 1.5, deposit: 16000, seize: 12000, padTop: 0.15, oilFill: 'oilcap', oilFillTxt: 'the dry-sump oil tank in the engine bay (open its cap first)', dtc: COP_DTC, mafMul: 1.8,
@@ -2987,6 +2989,44 @@ function defineTransZR1() {
     } });
 }
 
+// ===== dual-clutch transaxle in engine space (rear-engined cars): bellhousing + dual clutch on a flywheel, case lowered on the jack,
+// sump pan and mechatronic unit in the bottom of the case, end cover over the two gear shafts =====
+function defineTransPDK(T = {}) {
+  const zB = EI.zR - 0.004, L = T.len || 0.62, zC = zB - 0.2, zT = zB - L, w = T.w || 0.24, hgt = T.h || 0.22, yc = T.yc || -0.01, yb = yc - hgt / 2, zm = (zC + zT) / 2, m = T.m || 'castAlu';
+  part('trans', { n: T.name || 'Dual-clutch transaxle (7-speed)', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, req: T.req || ['starter'], swing: { p: [0, -0.4, -0.12], r: [0, 0, 0] }, openLabel: ['Bolted to engine', 'Lowered on jack'], dir: [0, -1, 0],
+    bolts: Array.from({ length: 8 }, (_, i) => { const a = i / 8 * PI * 2 + 0.2; return [Math.cos(a) * 0.2, Math.sin(a) * 0.2, zB - 0.016, 0, 0, -1, 0.95]; }),
+    build(g) {
+      const sh = [[0.215, zB], [0.215, zB - 0.012], [0.2, zB - 0.06], [0.16, zB - 0.15], [0.14, zC]];
+      mk(new THREE.LatheGeometry(sh.map(([r, z]) => new THREE.Vector2(r, -z)), 40), M.castAluDS, [0, 0, 0], [-PI / 2, 0, 0], g);
+      annulus(g, 0.195, 0.22, 0.012, m, [0, 0, zB - 0.006], 40);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2 + 0.2; cylZ(g, 0.013, 0.02, m, [Math.cos(a) * 0.2, Math.sin(a) * 0.2, zB - 0.012], 12); }
+      // case: roof, two walls, front bulkhead (bottom is the pan, the far end is the end cover)
+      rbox(g, w, 0.01, zC - zT, 0.003, m, [0, yc + hgt / 2 - 0.005, zm]);
+      [-1, 1].forEach(s => { rbox(g, 0.01, hgt, zC - zT, 0.003, m, [s * (w / 2 - 0.005), yc, zm]); for (let i = 1; i < 5; i++) rbox(g, 0.008, hgt - 0.02, 0.012, 0.003, m, [s * (w / 2 + 0.004), yc, zC - (zC - zT) * i / 5]); });
+      rbox(g, w, hgt, 0.01, 0.003, m, [0, yc, zC - 0.005]);
+      [-1, 1].forEach(s => { cylX(g, 0.05, 0.05, m, [s * (w / 2 + 0.02), yc - 0.03, T.axleZ ?? zm], 22); cylX(g, 0.03, 0.03, 'steel', [s * (w / 2 + 0.05), yc - 0.03, T.axleZ ?? zm], 16); }); // final-drive output flanges
+      rbox(g, 0.14, 0.03, 0.06, 0.008, 'rubber', [0, yc + hgt / 2 + 0.02, zT + 0.06]); // mount
+      mergeMeshes(g);
+      const j = jackStand(g, [0, yb - 0.03, (zB + zT) / 2]); g.userData.jack = j;
+    } });
+  part('dual_clutch', { n: 'Dual-clutch module', sku: 'dual_clutch', sys: 'Transmission', par: 'E', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['trans'], dir: [0, 0, -1], anim: 'crank', heavy: true,
+    bolts: [0, 1, 2].map(i => { const a = i / 3 * PI * 2 + 0.3; return [Math.cos(a) * 0.05, Math.sin(a) * 0.05, zB - 0.122, 0, 0, -1, 0.65]; }),
+    build(g) { const z0 = zB - 0.03; mk(new THREE.CylinderGeometry(0.118, 0.118, 0.085, 40, 1, true), M.castAluDS, [0, 0, z0 - 0.045], [PI / 2, 0, 0], g); clutchPack(g, 0.075, 0.114, z0 - 0.01, 8, 0.0042); clutchPack(g, 0.045, 0.072, z0 - 0.05, 8, 0.0042); annulus(g, 0.03, 0.118, 0.008, 'steel', [0, 0, z0 - 0.09], 36); cylZ(g, 0.03, 0.05, 'journal', [0, 0, z0 - 0.105], 18); mergeMeshes(g); } });
+  part('dct_pan', { n: 'Transaxle oil pan', sku: 'dct_pan', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, dir: [0, -1, 0],
+    bolts: [zC - 0.05, zm, zT + 0.05].flatMap(z => [-1, 1].map(s => [s * (w / 2 - 0.02), yb - 0.012, z, 0, -1, 0, 0.7])),
+    build(g) { rbox(g, w + 0.01, 0.012, zC - zT, 0.004, m, [0, yb - 0.004, zm]); rbox(g, w - 0.04, 0.03, zC - zT - 0.06, 0.01, m, [0, yb - 0.022, zm]); for (let i = -3; i <= 3; i++) box(g, 0.006, 0.012, zC - zT - 0.1, m, [i * 0.03, yb - 0.04, zm]); cyl(g, 0.01, 0.01, 0.008, 'steel', [0.05, yb - 0.04, zm + 0.08], null, 10); mergeMeshes(g); } });
+  part('mechatronic', { n: 'Mechatronic unit (TCM & valve body)', sku: 'mechatronic', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'ratchet', req: ['dct_pan'], dir: [0, -1, 0], meter: 'solenoid',
+    bolts: [zm + 0.12, zm, zm - 0.12].flatMap(z => [-1, 1].map(s => [s * 0.07, yb + 0.006, z, 0, -1, 0, 0.6])),
+    build(g) { rbox(g, w - 0.05, 0.022, zC - zT - 0.1, 0.006, m, [0, yb + 0.018, zm]); rbox(g, 0.08, 0.012, 0.14, 0.004, 'blackP', [-0.04, yb + 0.008, zm + 0.04]); for (let i = 0; i < 6; i++) cyl(g, 0.009, 0.009, 0.014, 'blackP', [0.03 + (i % 3) * 0.03, yb + 0.006, zm - 0.05 - Math.floor(i / 3) * 0.12], null, 12); mergeMeshes(g); } });
+  part('gearbox_cover', { n: 'Transaxle end cover', sku: 'gearbox_cover', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, dir: [0, 0, -1],
+    bolts: Array.from({ length: 8 }, (_, i) => { const a = i / 8 * PI * 2; return [Math.cos(a) * (w / 2 - 0.02), yc + Math.sin(a) * (hgt / 2 - 0.02), zT - 0.012, 0, 0, -1, 0.7]; }),
+    build(g) { rbox(g, w, hgt, 0.014, 0.01, m, [0, yc, zT - 0.004]); cylZ(g, 0.05, 0.03, m, [0, yc + 0.03, zT - 0.02], 20); for (let i = -2; i <= 2; i++) box(g, 0.006, hgt - 0.04, 0.012, m, [i * 0.04, yc, zT - 0.014]); mergeMeshes(g); } });
+  part('gear_cluster', { n: 'Gear shafts (odd & even gears)', sku: 'gear_cluster', sys: 'Transmission', par: 'trans', p: [0, 0, 0], lift: true, tool: 'hand', req: ['gearbox_cover', 'mechatronic'], dir: [0, 0, -1], heavy: true,
+    build(g) { const n = 4, dz = (zC - zT - 0.08) / (2 * n);
+      gearTrain(g, { x: -0.05, yi: yc + 0.04, yo: yc - 0.035, w: 0.022, zs: Array.from({ length: n }, (_, i) => zC - 0.04 - i * dz), pairs: [[0.022, 0.053], [0.028, 0.047], [0.033, 0.042], [0.037, 0.038]] });
+      gearTrain(g, { x: 0.06, yi: yc + 0.04, yo: yc - 0.035, w: 0.022, zs: Array.from({ length: n }, (_, i) => zC - 0.04 - (n + i) * dz), pairs: [[0.025, 0.05], [0.03, 0.045], [0.035, 0.04], [0.038, 0.037]] });
+      cylZ(g, 0.016, zC - zT, 'journal', [0, yc + 0.04, zm], 16); mergeMeshes(g); } });
+}
 // ===== conventional manual gearbox (engine space): bellhousing + case with a bolted top cover, clutch on a flywheel =====
 // Also used for a rear-engined car whose gearbox sits ahead of the engine (engine space is rotated there).
 function defineTransManual(T = {}) {
@@ -3181,7 +3221,7 @@ function bkGreen(K, G) {
   const band = (z, t0, t1, n = 6) => { const p = gp(z).slice(0, 4), L = [0]; for (let i = 1; i < 4; i++) L.push(L[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); const out = []; for (let k = 0; k <= n; k++) { const d = lerp(t0, t1, k / n) * L[3]; let j = 0; while (j < 2 && d > L[j + 1]) j++; const f = (d - L[j]) / Math.max(1e-6, L[j + 1] - L[j]); out.push([lerp(p[j][0], p[j + 1][0], f), lerp(p[j][1], p[j + 1][1], f)]); } return out; };
   const cp = G.cp || (() => 0), gl = G.glassSide || M.glass;
   loftM(K.B, gzs, z => band(z, cp(z), 1), gl).forEach(o => K.tag(o, 'Side window'));
-  const solid = gzs.filter(z => cp(z) > 0.001 || cp(z + 0.02) > 0.001 || cp(z - 0.02) > 0.001); if (solid.length > 1) loftM(K.B, solid, z => band(z, 0, cp(z)), K.P).forEach(o => K.tag(o, 'Roof pillar'));
+  const solid = gzs.filter(z => cp(z) > 0.001 || cp(z + 0.02) > 0.001 || cp(z - 0.02) > 0.001); if (solid.length > 1) loftM(K.B, solid, z => band(z, 0, cp(z)), G.solidM || K.P).forEach(o => K.tag(o, G.solidName || 'Roof pillar'));
   const top = z => gp(z).slice(3);
   loftM(K.B, gzs.filter(z => z >= G.ws), top, M.glass).forEach(o => K.tag(o, 'Windshield'));
   loftM(K.B, gzs.filter(z => z <= G.rg), top, G.rearM || M.glass).forEach(o => K.tag(o, 'Rear window'));
@@ -3307,7 +3347,7 @@ function dzPlugs(K) {
     if (K.ign === 'cop' && K.coilAt) { // coil-near-plug: coil on a bracket, short boot wire to the plug
       const C = K.coilAt(c), E = dzAdd(pl.p, pl.d, 0.09), qi = new THREE.Quaternion().setFromUnitVectors(UPV, V(...C.q).normalize()).invert(), loc = q => { const v = V(...q).sub(V(...C.p)).applyQuaternion(qi); return [v.x, v.y, v.z]; };
       part('coil_' + c, { n: `Ignition coil #${c}`, sku: 'coil', sys: 'Ignition', par: 'E', p: C.p, q: C.q, bay: true, tool: 'ratchet', dir: C.q, meter: 'coil', cyl: c, bolts: [[0.03, 0.006, 0.02, 0, 1, 0, 0.55]],
-        build(g) { rbox(g, 0.05, 0.03, 0.07, 0.008, K.coilM || 'blackP', [0, 0, 0]); rbox(g, 0.024, 0.02, 0.024, 0.004, 'darkP', [0, 0.012, 0.03]); cyl(g, 0.009, 0.009, 0.02, 'blackP', [0, -0.022, -0.02], null, 10); tube(g, [[0, -0.03, -0.02], [0, -0.06, -0.025], loc(dzAdd(E, pl.d, 0.05)), loc(E)], 0.0045, K.wireM || 'blackP', 20, 6); cylAlong(g, 0.0095, 0.0095, loc(dzAdd(pl.p, pl.d, 0.035)), loc(E), 'blackP', 12); } });
+        build(g) { rbox(g, 0.05, 0.03, 0.07, 0.008, K.coilM || 'blackP', [0, 0, 0]); rbox(g, 0.024, 0.02, 0.024, 0.004, 'darkP', [0, 0.012, 0.03]); cyl(g, 0.009, 0.009, 0.02, 'blackP', [0, -0.022, -0.02], null, 10); tube(g, K.coilWire ? K.coilWire(c, C, E, pl).map(loc) : [[0, -0.03, -0.02], [0, -0.06, -0.025], loc(dzAdd(E, pl.d, 0.05)), loc(E)], 0.0045, K.wireM || 'blackP', 24, 6); cylAlong(g, 0.0095, 0.0095, loc(dzAdd(pl.p, pl.d, 0.035)), loc(E), 'blackP', 12); } });
     } else if (K.ign === 'cop') {
       const top = EI.dohc ? BP(b, 0, EI.headTop + (K.vcH || 0.06) + 0.012, ENG.cz[c]) : dzAdd(pl.p, pl.d, 0.1), len = EI.dohc ? Math.hypot(top[0] - pl.p[0], top[1] - pl.p[1]) - 0.045 : 0.055;
       part('coil_' + c, { n: `Ignition coil #${c}`, sku: 'coil', sys: 'Ignition', par: 'E', p: top, q: pl.d, bay: K.plugBay ?? true, lift: K.plugLift, tool: 'ratchet', dir: pl.d, meter: 'coil', cyl: c,
@@ -3369,6 +3409,34 @@ function dzDistributor(K) {
     const path = K.wirePath ? K.wirePath(c, T, td, E2, E) : [T, dzAdd(T, td, 0.04), [(T[0] + E2[0]) / 2, Math.max(T[1], E2[1]) + 0.07, (T[2] + E2[2]) / 2], dzAdd(E2, [0, 1, 0], 0.03), E2, E];
     part('plugwire_' + c, { n: `Spark plug wire #${c}`, sku: 'plugwire', sys: 'Ignition', par: 'E', p: [0, 0, 0], bay: true, tool: 'hand', dir: [0, 1, 0], meter: 'wire', cyl: c,
       build(g) { tube(g, path, 0.0046, K.wireM || 'blackP', 64, 6); cylAlong(g, 0.0095, 0.0095, dzAdd(pl.p, pl.d, 0.035), dzAdd(pl.p, pl.d, 0.1), K.bootM || 'blackP', 12); cylAlong(g, 0.0075, 0.0075, T, dzAdd(T, td, 0.022), K.bootM || 'blackP', 10); } });
+  });
+}
+// ----- wasted-spark coil pack: one tower per cylinder, paired by ENG.coilPair; plug wires from the towers to the plug boots -----
+// K.pack = { p (engine space, pack centre), d (tower direction), along (tower row direction), name, bay, wirePath(c, T, td, E2, E) }
+function dzCoilPack(K) {
+  const P = K.pack, cs = Object.keys(EI.cyl).map(Number), n = cs.length, sp = P.sp || 0.028, order = P.order || cs;
+  const q = new THREE.Quaternion().setFromUnitVectors(UPV, V(...P.d).normalize()), qi = q.clone().invert();
+  const alL = V(...(P.along || [0, 0, 1])).normalize().applyQuaternion(qi); alL.y = 0; alL.normalize(); // tower row direction in pack-local space
+  const tLocal = c => { const o = (order.indexOf(c) - (n - 1) / 2) * sp; return [alL.x * o, 0.045, alL.z * o]; };
+  const towerAt = c => { const v = V(...tLocal(c)).applyQuaternion(q); return [P.p[0] + v.x, P.p[1] + v.y, P.p[2] + v.z]; };
+  const local = v => { const w = V(v[0] - P.p[0], v[1] - P.p[1], v[2] - P.p[2]).applyQuaternion(qi); return [w.x, w.y, w.z]; };
+  const span = sp * (n - 1) + 0.05, wide = Math.abs(alL.x) > Math.abs(alL.z);
+  part('coilpack', { n: P.name || 'Ignition coil pack', sku: 'coilpack', sys: 'Ignition', par: P.par || 'E', p: P.p, q: P.d, bay: P.bay ?? true, lift: P.lift, tool: 'ratchet', req: cs.map(c => 'plugwire_' + c), dir: P.d, meter: 'coil',
+    bolts: [[span / 2 + 0.008, 0.0, 0, 0, 1, 0, 0.6], [-span / 2 - 0.008, 0.0, 0, 0, 1, 0, 0.6]].map(b => wide ? b : [b[2], b[1], b[0], ...b.slice(3)]),
+    build(g) {
+      const m = P.m || 'blackP', W = wide ? [span, 0.05] : [0.05, span];
+      rbox(g, W[0], 0.03, W[1], 0.006, m, [0, 0.0, 0]); rbox(g, W[0] - 0.012, 0.022, W[1] - 0.012, 0.005, P.m2 || 'darkP', [0, 0.024, 0]); // case + potting
+      cs.forEach(c => { const t = tLocal(c); cyl(g, 0.009, 0.011, 0.026, m, [t[0], 0.03, t[2]], null, 12); cyl(g, 0.0062, 0.0062, 0.004, 'steel', [t[0], 0.044, t[2]], null, 10); });
+      rbox(g, 0.028, 0.02, 0.026, 0.004, 'blackP', wide ? [span / 2 - 0.01, -0.006, 0.032] : [0.032, -0.006, span / 2 - 0.01]); // connector
+      [1, -1].forEach(k => box(g, wide ? 0.02 : 0.07, 0.004, wide ? 0.07 : 0.02, 'steel', wide ? [k * (span / 2 + 0.008), -0.014, 0] : [0, -0.014, k * (span / 2 + 0.008)])); // mounting ears
+      if (P.bracket) P.bracket(g, local);
+      mergeMeshes(g);
+    } });
+  cs.forEach(c => {
+    const T = towerAt(c), td = P.d, pl = plugAt(c), E = dzAdd(pl.p, pl.d, 0.085), E2 = dzAdd(pl.p, pl.d, 0.13);
+    const path = P.wirePath ? P.wirePath(c, T, td, E2, E) : [T, dzAdd(T, td, 0.04), [(T[0] + E2[0]) / 2, Math.max(T[1], E2[1]) + 0.05, (T[2] + E2[2]) / 2], dzAdd(E2, [0, 1, 0], 0.03), E2, E];
+    part('plugwire_' + c, { n: `Spark plug wire #${c}`, sku: 'plugwire', sys: 'Ignition', par: 'E', p: [0, 0, 0], bay: P.bay ?? true, tool: 'hand', dir: [0, 1, 0], meter: 'wire', cyl: c,
+      build(g) { tube(g, path, 0.0046, K.wireM || 'blackP', 64, 6); cylAlong(g, 0.0095, 0.0095, dzAdd(pl.p, pl.d, 0.035), dzAdd(pl.p, pl.d, 0.1), K.bootM || 'blackP', 12); cylAlong(g, 0.0085, 0.0085, T, dzAdd(T, td, 0.024), K.bootM || 'blackP', 10); } });
   });
 }
 // ----- carburetor, air cleaner, mechanical fuel pump -----
@@ -4501,6 +4569,554 @@ VEH.p911 = {
   complaints: { overheat: ['Temperature climbs in traffic and the low coolant warning came on. There\'s a sweet smell from the front.'], misfire: ['Check engine light is flashing and it shakes at idle. Feels like it\'s running on five.'], nostart: ['Cranks and cranks but won\'t fire. It ran fine yesterday.'], slipping: ['Revs flare when I accelerate hard in 4th and 5th. Smells hot after a drive.'], shifting: ['Grinds going into 3rd and pops out of gear on the highway.'] },
 };
 
+// ---------- MX-5 Miata (1996, 1.8L): original two-seat roadster with a cloth top, BP-type DOHC 16-valve four behind the front axle, 5-speed, RWD ----------
+// Wasted-spark ignition: one coil pack with two coils – coil A fires cylinders 1 & 4, coil B fires 2 & 3 (firing order 1-3-4-2).
+// The engine is set upright with the intake on the driver side and the exhaust on the passenger side (tiny tilt flips the bank so n points to -x).
+const ENG_MIATA = { fam: 'i4', origin: [0, 0.33, 0.84], firing: [1, 3, 4, 2], cz: { 1: 0.15, 2: 0.05, 3: -0.05, 4: -0.15 }, tilt: 0.002, beltZ: 0.33, tdrive: 'belt',
+  ei: { boreR: 0.0415, thr: 0.0425 }, coilPair: { 1: 'A', 4: 'A', 2: 'B', 3: 'B' },
+  pul: { crank: [0, 0, 0.066, 1], ac: [-0.205, -0.035, 0.052, 1], ps: [-0.19, 0.175, 0.044, 1], wp: [0, 0.245, 0.05, 1], alt: [0.2, 0.16, 0.041, 1], ten: [0.095, 0.05, 0.028, -1] },
+  order: ['crank', 'ac', 'ps', 'wp', 'alt', 'ten'] };
+const miW = p => [ENG_MIATA.origin[0] + p[0], ENG_MIATA.origin[1] + p[1], ENG_MIATA.origin[2] + p[2]]; // engine space -> car space
+// ----- shape -----
+const MI_HH = 0.6, MI_TH = 0.55, MI_HF = 1.8, MI_TF = -1.86, MI_DK = -0.84, MI_TK = -1.1;
+const miEx = (z, c, w) => Math.exp(-Math.pow((z - c) / w, 2)), miSm = t => t * t * (3 - 2 * t);
+function miHoodY(x, z) { const t = clamp((z - 0.47) / (MI_HF - 0.47), 0, 1), ax = Math.min(1, Math.abs(x) / MI_HH); return 0.848 - 0.152 * Math.pow(t, 1.45) - 0.024 * ax * ax + 0.008 * Math.cos(ax * PI / 2) * Math.sin(t * PI); }
+const miHoodF = x => MI_HF - 0.06 * Math.pow(Math.min(1, Math.abs(x) / MI_HH), 3);
+const miTrunkF = x => MI_TF + 0.05 * Math.pow(Math.min(1, Math.abs(x) / MI_TH), 3);
+const miNoseDrop = z => z > MI_HF ? 0.16 * Math.pow((z - MI_HF) / 0.1, 1.6) : 0;
+const miFenY = z => miHoodY(MI_HH, Math.min(z, MI_HF)) + 0.026 * clamp((1.84 - z) / 0.34, 0, 1) + 0.018 * miEx(z, 1.13, 0.4) - miNoseDrop(z);
+const miBW = z => 0.72 - 0.035 * clamp((-0.2 - z) / 0.6, 0, 1);
+const miDeckY = z => 0.856 + 0.014 * miEx(z, -1.2, 0.42) - (z < -1.84 ? 0.13 * Math.pow((-1.84 - z) / 0.1, 2) : 0);
+const miSh = z => {
+  if (z >= 0.47) return miFenY(z);
+  if (z >= MI_DK) return lerp(miFenY(0.47), 0.856, miSm(clamp((0.47 - z) / (0.47 - MI_DK), 0, 1)));
+  return miDeckY(z);
+};
+const MI_S = {
+  hw: z => { let h = 0.832 + 0.012 * miEx(z, 1.13, 0.42) + 0.02 * miEx(z, -1.15, 0.45) - 0.012 * miEx(z, -0.15, 0.45); if (z > 1.48) h -= 0.17 * Math.pow((z - 1.48) / 0.42, 2.2); if (z < -1.55) h -= 0.1 * Math.pow((-1.55 - z) / 0.39, 2); return h; },
+  sill: z => 0.185 + (z > 1.5 ? Math.pow((z - 1.5) / 0.4, 1.6) * 0.085 : 0) + (z < -1.52 ? Math.pow((-1.52 - z) / 0.42, 1.5) * 0.13 : 0),
+  sh: miSh,
+  top: (x, z) => {
+    const ax = Math.abs(x);
+    if (z >= 0.47) {
+      const zc = Math.min(z, MI_HF), hy = miHoodY(Math.min(ax, MI_HH), zc) - miNoseDrop(z);
+      if (ax <= MI_HH) return hy;
+      return lerp(miHoodY(MI_HH, zc) - miNoseDrop(z), miFenY(z), miSm(clamp((ax - MI_HH) / 0.13, 0, 1)));
+    }
+    if (z >= MI_DK) return miSh(z);
+    return miDeckY(z) - 0.016 * Math.pow(Math.min(1, ax / 0.75), 2);
+  },
+  ix: z => {
+    if (z >= MI_HF) return 0; if (z > MI_HF - 0.06) return MI_HH * Math.pow((MI_HF - z) / 0.06, 1 / 3); if (z >= 0.47) return MI_HH;
+    if (z > 0.41) return lerp(miBW(z), MI_HH, (z - 0.41) / 0.06); if (z >= MI_DK) return miBW(z); if (z > MI_TK) return 0;
+    if (z > MI_TF + 0.05) return MI_TH; if (z > MI_TF) return MI_TH * Math.pow((z - MI_TF) / 0.05, 1 / 3); return 0;
+  },
+  arches: [[1.13, 0.29, 0.335], [-1.135, 0.29, 0.34]], flare: 0.02, bulge: [-0.008, 0.008, 0.004, -0.012], shIn: 0.05, midIn: 0.1, lipD: 0.05,
+  nose: { z0: 1.9, d: 0.06, cy: 0.47, k: 0.34 }, tail: { z0: -1.95, d: -0.04, cy: 0.55, k: 0.22 },
+  zs: [0.41, 0.47, 0.4699, MI_DK, MI_DK - 0.0001, MI_TK, MI_TK + 0.0001, ...Array.from({ length: 13 }, (_, i) => MI_HF - 0.06 + i * 0.005), ...Array.from({ length: 11 }, (_, i) => MI_TF + i * 0.005)],
+};
+// cloth top: windshield frame, door glass, cloth quarters folding down onto the rear deck
+const MI_G = { z0: 0.43, z1: MI_DK, ws: 0.03, rg: -0.64, belt: miSh, bw: miBW, rw: z => 0.6 - 0.04 * clamp((-0.3 - z) / 0.5, 0, 1), tuck: 0.03, crown: 0.022, aR: 0.02,
+  roof: z => { const yb = miSh(z); if (z >= 0.03) return yb + (1.215 - yb) * Math.pow(clamp((0.43 - z) / 0.4, 0, 1), 0.82); if (z >= -0.48) return 1.215 + 0.008 * Math.sin((0.03 - z) / 0.51 * PI); return 1.215 - (1.215 - yb) * Math.pow(clamp((-0.48 - z) / (-0.48 - MI_DK), 0, 1), 1.35); },
+  cp: z => clamp((-0.32 - z) / 0.2, 0, 1), zs: [-0.32, -0.52, -0.48, -0.64] };
+function miMats() {
+  if (!M.miTop) M.miTop = std({ map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#2a2a2d'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const v = 36 + ((x + y) % 4 ? 8 : 0) + Math.random() * 8 | 0; g.fillStyle = `rgb(${v},${v},${v + 2})`; g.fillRect(x, y, 2, 2); } }, { repeat: [6, 6] }), roughness: 0.96, side: THREE.DoubleSide }); M.miTop.userData = { body: true };
+  if (!M.miWin) { M.miWin = M.glass.clone(); M.miWin.opacity = 0.6; M.miWin.userData = { body: true, glass: true }; }
+  if (!M.crinkle) M.crinkle = std({ map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#18181a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2500; i++) { const v = 14 + Math.random() * 26 | 0; g.fillStyle = `rgba(${v},${v},${v},0.8)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }), roughness: 0.8, metalness: 0.2 });
+}
+function buildBodyMiata(C) {
+  const K = bkStart(C), { B, tag } = K; extraMats(); miMats();
+  bkLoft(K, MI_S); bkGreen(K, { ...MI_G, glassSide: M.glass, roofM: M.miTop, solidM: M.miTop, solidName: 'Soft top', rearM: M.miWin, aM: M.trim, dripM: M.miTop });
+  // windshield header, top bows and the rear window frame
+  tag(rbox(B, 1.2, 0.03, 0.06, 0.012, M.trim, [0, 1.215, 0.035], [0.25, 0, 0]), 'Windshield header');
+  [-0.12, -0.36].forEach(z => tube(B, [-0.6, -0.3, 0, 0.3, 0.6].map(x => [x * (MI_G.rw(z) / 0.6), MI_G.roof(z) + 0.006 + 0.012 * Math.cos(x / 0.6 * PI / 2), z]), 0.007, M.miTop, 24, 6));
+  [1, -1].forEach(s => {
+    bkSeamZ(K, 0.4, 3, 8, s); bkSeamZ(K, -0.5, 3, 8, s); bkSeamZ(K, 1.52, 2, 7, s);
+    bkHandle(K, s, -0.3, 0.74, M.trim); bkMirror(K, s, [0.76, 0.93, 0.34], 'paint');
+    // lamp pods: slim projector lamps faired into the front of each fender under clear covers
+    // headlamps: wide rounded units set into the upper corners of the nose, following its wrap and slope
+    const hg = new THREE.Group(); hg.position.set(s * 0.53, 0.6, 1.875); hg.rotation.set(-0.55, s * 0.5, s * 0.08); B.add(hg);
+    rbox(hg, 0.25, 0.085, 0.05, 0.04, M.trim, [0, 0, -0.012]); tag(rbox(hg, 0.24, 0.076, 0.04, 0.036, 'lens', [0, 0.001, -0.002]), 'Headlight');
+    [-0.065, 0.05].forEach(x => { cylZ(hg, 0.024, 0.03, 'chrome', [s * x, 0.002, -0.004], 20); sph(hg, 0.014, 'bulb', [s * x, 0.002, 0.012]); }); box(hg, 0.2, 0.005, 0.004, M.drl, [0, -0.03, 0.017]);
+    tag(rbox(B, 0.09, 0.024, 0.03, 0.01, M.amberL, [s * 0.6, 0.44, 1.875], [0, s * 0.6, 0]), 'Turn signal');
+    tag(rbox(B, 0.012, 0.022, 0.07, 0.006, M.amberL, [s * (bkSideX(K, 0.56, 1.58) + 0.004), 0.56, 1.58]), 'Side marker');
+    // tail: slim rounded lamps either side of the plate recess
+    tag(rbox(B, 0.32, 0.066, 0.05, 0.03, 'tail', [s * 0.44, 0.63, -1.982], [0.05, s * -0.22, 0]), 'Tail light'); rbox(B, 0.08, 0.046, 0.012, 0.018, 'white', [s * 0.34, 0.63, -2.007], [0.05, s * -0.22, 0]); rbox(B, 0.07, 0.046, 0.012, 0.018, M.amberL, [s * 0.555, 0.63, -1.98], [0.05, s * -0.3, 0]); box(B, 0.26, 0.006, 0.004, 'tail', [s * 0.44, 0.648, -2.008], [0.05, s * -0.22, 0]);
+    tag(rbox(B, 0.012, 0.022, 0.07, 0.006, 'tail', [s * (bkSideX(K, 0.6, -1.7) + 0.004), 0.6, -1.7]), 'Side marker');
+    tag(box(B, 0.03, 0.04, 1.5, M.trim, [s * 0.83, 0.2, -0.05]), 'Rocker trim');
+  });
+  // front: slim upper slot, wide lower intake with fog lamps, chin; rear: plate recess, single exhaust tip (passenger side)
+  const GR = std({ map: TX.grille, roughness: 0.6, metalness: 0.4 });
+  tag(rbox(B, 0.36, 0.034, 0.03, 0.016, M.trim, [0, 0.52, 1.952], [-0.2, 0, 0]), 'Upper grille slot');
+  tag(rbox(B, 0.8, 0.11, 0.03, 0.045, GR, [0, 0.37, 1.958]), 'Lower intake'); rbox(B, 0.84, 0.13, 0.02, 0.055, M.trim, [0, 0.37, 1.95]); box(B, 0.78, 0.012, 0.01, M.trim, [0, 0.37, 1.972]);
+  [1, -1].forEach(s => { cylZ(B, 0.026, 0.02, 'chrome', [s * 0.5, 0.37, 1.94], 20); tag(cylZ(B, 0.021, 0.022, 'lens', [s * 0.5, 0.37, 1.945], 20), 'Fog lamp'); });
+  tag(box(B, 1.1, 0.012, 0.07, M.trim, [0, 0.272, 1.88]), 'Chin spoiler');
+  rbox(B, 0.34, 0.17, 0.02, 0.02, M.trim, [0, 0.52, -1.995]); rbox(B, 0.3, 0.15, 0.008, 0.008, M.plate || (M.plate = std({ map: canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c3c7a'; g.font = '700 64px Barlow Condensed, Arial Narrow'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WRN 4B4Y', w / 2, h / 2 + 4); g.fillStyle = '#b01c1c'; g.font = '600 18px Barlow'; g.fillText('ALABAMA', w / 2, 16); }), roughness: 0.5 })), [0, 0.52, -2.006]);
+  tag(cylZ(B, 0.036, 0.1, 'chrome', [-0.42, 0.27, -1.98], 20), 'Exhaust tip'); cylZ(B, 0.029, 0.105, 'blackM', [-0.42, 0.27, -1.98], 18);
+  tag(rbox(B, 1.24, 0.035, 0.08, 0.012, M.trim, [0, miSh(0.44) + 0.01, 0.445], [0.1, 0, 0]), 'Cowl panel');
+  tag(rbox(B, 0.62, 0.02, 0.05, 0.01, 'paint', [0, miDeckY(-1.8) + 0.018, -1.8], [-0.15, 0, 0]), 'Trunk lip spoiler');
+  bkLidGap(K, { half: MI_HH, z0: 0.47, zf: miHoodF, Y: miHoodY });
+  bkLidGap(K, { half: MI_TH, z0: MI_TK, zf: miTrunkF, Y: (x, z) => MI_S.top(x, z), rearGap: true });
+  // cabin
+  bkInterior(K, { seats: [[0.3, 0.22, -0.32, 0.44], [-0.3, 0.22, -0.32, 0.44]], dash: [0.72, 0.28, 1.3], wheel: [0.3, 0.76, 0.04], console: [0.36, 0.55, 0.2, -0.05], wheelTilt: 0.55 });
+  [1, -1].forEach(s => tag(box(B, 0.03, 0.32, 0.9, M.interior, [s * 0.69, 0.56, -0.05]), 'Door trim panel'));
+  tag(box(B, 1.36, 0.5, 0.03, M.interior, [0, 0.58, -0.66]), 'Rear bulkhead');
+  // engine bay structure
+  bkBay(K, { z0: 0.47, z1: 1.66, x: 0.6, top: z => miHoodY(0.6, clamp(z, 0.47, 1.8)) - 0.045, bot: 0.24, radY: [0.27, 0.6], towers: [1.13, 0.56], fwY: 0.62, fwH: 0.34 });
+  bkChassis(K, { wellX: 0.72, wells: [[1.13, 0.29, 0.335, 0.3], [-1.135, 0.29, 0.345, 0.32]], rocker: [-0.72, 0.72], floorY: 0.15, floor: [-0.7, 0.45], floorW: 0.5, tunnel: [-0.75, 0.45], tunnelH: 0.24,
+    railX: 0.4, railY: 0.22, railF: [0.5, 1.75], railR: [-1.62, -0.8], axles: [1.13, -1.135], wheelY: [0.29, 0.29], tank: [0, 0.38, -0.98, 0.7, 0.2, 0.26], shockM: 'yellow',
+    walls: [[1.1, 0.03, 0.74, [0, 0.5, -1.48], 'Trunk floor', M.interior], [1.12, 0.3, 0.03, [0, 0.64, -1.11], 'Trunk bulkhead', 'blackM']],
+    exhaust: [[[-0.17, 0.29, 0.67], [-0.15, 0.22, 0.56], [-0.1, 0.17, 0.42]], [[-0.1, 0.17, 0.08], [-0.1, 0.17, -0.5], [-0.14, 0.19, -0.9], [-0.3, 0.24, -1.4]], [[-0.38, 0.26, -1.82], [-0.42, 0.27, -1.93]]], exR: 0.024,
+    mufflers: [[[-0.34, 0.25, -1.62], 0.28, 0.13, 0.36]] });
+  contactShadow(1.72, 4.0, -0.02);
+}
+function partsMiataBody() {
+  bkLid('hood', 'Hood', { half: MI_HH - 0.01, z0: 0.47, zf: x => miHoodF(x) - 0.008, Y: miHoodY, ang: 1.2, pad: true });
+  bkLid('trunk', 'Trunk lid', { half: MI_TH - 0.01, z0: MI_TK, zf: x => miTrunkF(x) + 0.008, Y: (x, z) => MI_S.top(x, z), ang: 1.1, bay: false });
+}
+// ----- engine -----
+const MIK = {
+  blockM: 'iron', blockName: 'Engine block (cast iron)', headM: 'castAlu', vcM: 'crinkle', vcRibM: 'alu', vcRound: 0.02, ign: 'pack', panM: 'castAlu', sump: { y: -0.215, z: -0.04 }, sumpL: 0.24, sumpW: 0.2,
+  oilCap: b => true, vcReq: b => [...Object.keys(EI.cyl).map(c => 'plugwire_' + c), 'pcv'], headReq: b => ['intake_base', 'harness', 'coilpack', 'thermostat'],
+  coverName: 'Timing belt covers', coverM: 'blackP', coverDry: true, coverReq: ['waterpump', 'ps_pump', 'tensioner', 'balancer'],
+  flex: { name: 'Flywheel & ring gear', flywheel: true, r: 0.13, bolts: 6, req: ['clutch'] },
+  collector: b => [-0.17, -0.05, -0.17], exM: 'rust', headers: true,
+  tenArm: [0.04, -0.04], starterP: [0.17, -0.05, -0.28], starterDir: [0.5, -1, 0], filterP: [0.15, -0.05, 0.06], filterQ: [1, -0.35, 0], filterM: 'blueP', drainP: [0.03, -0.236, -0.06],
+  dipstick: { p: [-0.13, 0.33, 0.02], L: 0.34, pull: [-0.04, 0.22, 0] },
+  thermo: { p: [-0.065, 0.29, -0.262], out: [-0.035, 0.022, -0.035], dir: [0, 0.35, -1] }, ectP: [-0.012, 0.3, -0.255], ectName: 'Coolant temperature (ECT) sensor',
+  ckp: { p: [0.09, -0.04, 0.3], dir: [1, -0.3, 0] }, cmp: null,
+  pcv: [[0.07, 0.39, -0.12], [0.1, 0.41, -0.09], [0.16, 0.38, -0.05], [0.19, 0.33, -0.04]],
+  pack: { p: [0.085, 0.355, -0.3], d: [0.25, 1, -0.2], along: [0, 0, 1], sp: 0.026, order: [1, 2, 3, 4], name: 'Ignition coil pack (coil A = 1 & 4, coil B = 2 & 3)',
+    wirePath: (c, T, td, E2, E) => { const i = c - 1, x = 0.07 + i * 0.007; return [T, dzAdd(T, td, 0.03), [x + 0.01, 0.42, T[2] + 0.05], [x, 0.418, ENG.cz[c] - 0.03], [0.03, 0.43, ENG.cz[c] - 0.004], dzAdd(E2, [0, 1, 0], 0.022), E2, E]; },
+    bracket(g, loc) { box(g, 0.06, 0.008, 0.11, 'castAlu', [0, -0.022, 0]); } },
+  harnessBuild(g) { const p = z => [0.12, 0.33, z]; tube(g, [p(0.2), p(0.1), p(0), p(-0.1), p(-0.22), [0.1, 0.3, -0.29]], 0.007, 'blackP', 24, 6); [1, 2, 3, 4].forEach(c => rbox(g, 0.016, 0.014, 0.02, 0.003, 'darkP', [0.12, 0.33, ENG.cz[c]])); mergeMeshes(g); },
+};
+function buildFixedMiata(E, C) {
+  const tag = (o, n) => { o.userData.fixed = n; return o; };
+  buildBlock(E, MIK, tag);
+  [1, -1].forEach(s => { tag(rbox(E, 0.06, 0.06, 0.08, 0.01, 'blackM', [s * 0.17, -0.07, 0.06]), 'Engine mount'); cyl(E, 0.026, 0.026, 0.05, 'rubber', [s * 0.19, -0.12, 0.06]); });
+  tag(box(E, 0.05, 0.12, 0.07, 'castAlu', [0.13, 0.17, -0.27]), 'Coil pack bracket');
+}
+function definePartsMiata() {
+  partsMiataBody(); miMats();
+  kitBattery({ p: [-0.4, 0.62, -1.5], size: [0.2, 0.17, 0.14], bay: 'trunk', cableDir: [0.06, -0.05, 0] });
+  kitFuses({ p: [0.48, 0.66, 0.66], bay: true, ecu: 'ECM', lidName: 'Main fuse block cover' });
+  kitECU({ p: [-0.36, 0.42, 0.36], name: 'ECM (passenger footwell)', bay: false, m: 'blackM' });
+  kitMaster({ p: [0.4, 0.68, 0.56], bay: true });
+  defineEngineInternals(MIK); dzValveCovers(MIK); dzPlugs(MIK); dzCoilPack(MIK); dzExhaust(MIK); dzFront(MIK); dzBottom(MIK); dzSensors(MIK);
+  // intake: short runners from the driver-side ports up into a plenum that runs along the head; throttle body faces forward
+  const b = EI.banks[0], HW = EI.headW / 2, port = z => BP(b, -HW - 0.006, EI.y0 + 0.029, z), PX = 0.205, PY = 0.255, PZ0 = -0.2, PZ1 = 0.17;
+  part('intake_base', { n: 'Intake manifold runners', sku: 'intake_base', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, tool: 'ratchet', req: ['plenum', 'fuelrail'], dir: [0.5, 1, 0],
+    bolts: [1, 2, 3, 4].map(c => { const p = port(ENG.cz[c]); return [p[0] + 0.014, p[1] + 0.03, p[2] + 0.025, 0.7, 0.7, 0, 0.8]; }),
+    build(g) { [1, 2, 3, 4].forEach(c => { const z = ENG.cz[c], p = port(z); tube(g, [p, [p[0] + 0.035, p[1] - 0.01, z], [PX - 0.02, PY - 0.06, z * 0.95], [PX, PY - 0.02, z * 0.9]], 0.02, 'castAlu', 16, 10); box(g, 0.012, 0.046, 0.05, 'castAlu', p); }); mergeMeshes(g); } });
+  part('plenum', { n: 'Intake plenum', sku: 'plenum', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['throttle_body', 'pcv', 'harness'], dir: [0.4, 1, 0],
+    bolts: [-0.12, 0.0, 0.12].map(z => [PX + 0.035, PY + 0.035, z, 0.6, 0.8, 0, 0.75]),
+    build(g) { rbox(g, 0.1, 0.085, PZ1 - PZ0, 0.035, 'castAlu', [PX, PY, (PZ0 + PZ1) / 2]); cylZ(g, 0.034, 0.04, 'castAlu', [PX, PY, PZ1 + 0.015], 20); for (let i = 0; i < 6; i++) box(g, 0.006, 0.07, 0.012, 'castAlu', [PX + 0.05, PY, PZ0 + 0.04 + i * 0.06]); rbox(g, 0.03, 0.02, 0.04, 0.006, 'blackP', [PX - 0.02, PY + 0.05, -0.05]); mergeMeshes(g); } });
+  part('throttle_body', { n: 'Throttle body (cable)', sku: 'throttle_body', sys: 'Fuel & air', par: 'E', p: [PX, PY, PZ1 + 0.055], bay: true, req: ['intake_tube'], dir: [0, 0.3, 1],
+    bolts: [[0.032, 0.032, -0.02, 0, 0, 1, 0.6], [-0.032, -0.032, -0.02, 0, 0, 1, 0.6]],
+    build(g) { cylZ(g, 0.034, 0.04, 'alu', [0, 0, 0], 22); box(g, 0.08, 0.08, 0.01, 'alu', [0, 0, -0.02]); cylZ(g, 0.027, 0.042, M.bore || (M.bore = std({ color: 0x141414, roughness: 0.7, side: THREE.DoubleSide })), [0, 0, 0], 18); cylX(g, 0.022, 0.008, 'steel', [0.042, 0, 0], 16); rbox(g, 0.026, 0.03, 0.03, 0.006, 'blackP', [-0.045, 0, 0]); } });
+  const railP = z => { const p = port(z); return [p[0] + 0.04, p[1] + 0.045, z]; };
+  part('fuelrail', { n: 'Fuel rail & pressure regulator', sku: 'fuelrail', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['plenum'], dir: [0.5, 1, 0],
+    bolts: [0.1, -0.1].map(z => { const p = railP(z); return [p[0], p[1] + 0.012, z, 0, 1, 0, 0.6]; }),
+    build(g) { const a = railP(0.2), c = railP(-0.2); cylAlong(g, 0.008, 0.008, a, c, 'steel', 12); cyl(g, 0.014, 0.014, 0.03, 'steel', [c[0], c[1] + 0.01, c[2] - 0.01], null, 14); tube(g, [a, [a[0] + 0.01, a[1] - 0.02, 0.24], [0.16, 0.1, 0.3]], 0.005, 'steel', 14, 6); } });
+  [1, 2, 3, 4].forEach(c => { const p = port(ENG.cz[c]); part('injector_' + c, { n: `Fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'intake_base', p: [p[0] + 0.04, p[1] + 0.03, ENG.cz[c]], q: [0.45, 1, 0], bay: true, tool: 'hand', req: ['fuelrail'], dir: [0, 1, 0], meter: 'injector', steth: 'injector', cyl: c,
+    build(g) { cyl(g, 0.0075, 0.0075, 0.03, 'darkP', [0, 0, 0], null, 14); cyl(g, 0.0055, 0.004, 0.012, 'steel', [0, -0.02, 0], null, 10); torus(g, 0.0075, 0.002, 'green', [0, 0.014, 0], [PI / 2, 0, 0], 14, 6); } }); });
+  defineTransManual({ name: 'Manual transmission (5-speed)', len: 0.56, w: 0.19, h: 0.19, ds: [[0, 0.32, -0.15], [0, 0.29, -0.98]], req: ['driveshaft', 'starter', 'cat_1'], shiftZ: -0.5 });
+  kitRadiator({ p: [0, 0.45, 1.66], tilt: -0.4, w: 0.62, h: 0.32, fanP: [0, 0.46, 1.6], bay: true, ports: [[-0.32, 0.12, 0.02], [0.32, -0.12, 0.022]] });
+  const RP = [0, 0.45, 1.66], up = radPort(RP, -0.4, -0.32, 0.12), lo = radPort(RP, -0.4, 0.32, -0.12);
+  kitHoses({ bay: true, upper: [miW([-0.1, 0.312, -0.297]), miW([-0.13, 0.33, -0.2]), miW([-0.16, 0.335, 0.05]), miW([-0.2, 0.31, 0.38]), [up[0] + 0.02, up[1] + 0.04, up[2] - 0.1], up],
+    lower: [miW([0.07, -0.03, 0.2]), miW([0.15, -0.06, 0.25]), miW([0.25, -0.05, 0.4]), [lo[0] - 0.01, lo[1] - 0.005, lo[2] - 0.08], lo] });
+  kitDegas({ p: [-0.47, 0.6, 1.22], bay: true, name: 'Coolant reservoir' });
+  kitAir({ p: [0.42, 0.56, 1.42], size: [0.2, 0.12, 0.26], bay: true, maf: { p: [0.32, 0.6, 1.24], q: [-0.4, 0, -1] }, outlet: [[0.36, 0.59, 1.3], [0.34, 0.595, 1.28]],
+    tube: [[0.3, 0.6, 1.21], [0.25, 0.6, 1.16], miW([0.205, 0.255, 0.24]), miW([0.205, 0.255, 0.225])] });
+  o2Kit('o2_b1s1', 'Upstream O2 sensor', 'o2_up', miW([-0.19, -0.02, -0.15]), [-0.7, 0.7, 0]);
+  kitCats([{ b: 1, p: [-0.1, 0.17, 0.25], len: 0.28, s2: [[-0.1, 0.2, 0.05], [0.2, 1, 0]] }]);
+  kitWheels({ xF: 0.705, xR: 0.715, zF: 1.13, zR: -1.135, f: { r: 0.289, rim: 0.18, w: 0.19, rot: 0.13 }, b: { r: 0.289, rim: 0.18, w: 0.19, rot: 0.13 }, lug: 4, spokes: 7, twist: 0.0, rimM: 'rim', caliperM: 'caliper' });
+}
+function buildExtrasMiata(C, E) {
+  const t = (o, n) => { o.userData.fixed = n; return o; };
+  t(box(C, 0.22, 0.012, 0.18, 'blackM', [-0.4, 0.53, -1.5]), 'Battery tray');
+  t(box(C, 0.1, 0.05, 0.62, 'alu', [0.0, 0.2, -0.62]), 'Power plant frame (gearbox to differential)');
+  t(rbox(C, 0.6, 0.32, 0.03, 0.02, 'blackM', [0, 0.46, 1.6], [-0.4, 0, 0]), 'Fan shroud');
+  t(rbox(C, 0.1, 0.18, 0.16, 0.02, 'alu', [-0.17, 0.25, 0.62]), 'Exhaust manifold heat shield');
+}
+VEH.miata = {
+  id: 'miata', auto: true, priceK: 0.9, short: 'MX-5 Miata', name: 'MX-5 Miata 1.8L roadster', title: '1996 MX-5 Miata 1.8L', scan: '1996 MX-5 MIATA 1.8L BP', manual: '1996 MX-5 Miata – 1.8L DOHC 16-valve four (BP), wasted-spark coil pack, 5-speed manual, rear-wheel drive',
+  cyl: 4, ign: 'pack', eng: () => ENG_MIATA, build: { body: buildBodyMiata, fixed: buildFixedMiata, parts: definePartsMiata, extras: buildExtrasMiata },
+  dtc: { P0351: 'Ignition coil A primary/secondary circuit (cylinders 1 & 4)', P0352: 'Ignition coil B primary/secondary circuit (cylinders 2 & 3)' }, mafMul: 0.85,
+  cat: { coilpack: ['Ignition coil pack (2 coils, 4 towers)', 74, 0, 'Wasted spark: coil A fires 1 & 4, coil B fires 2 & 3. Secondary 6–8 kΩ per tower pair.'] },
+  psi: 30, hoodName: 'hood', hoodBtn: 'hood', labor: 0.95, seize: 3200, padTop: 0.17, oilFill: 'valvecover_l', oilFillTxt: 'the oil filler cap on the cam cover',
+  tips: [[-0.42, 0.27, -2.04]], steam: [0, 0.9, 1.6], prop: [[0.58, 0.78, 1.72], [0.58, 1.55, 0.9]], jumpBox: [-0.4, 0.86, -1.5], charger: [-0.4, 0.86, -1.45],
+  xr: ['plenum', 'valvecover_l', 'airbox_lid', 'fan', 'throttle_body', 'hood', 'intake_tube', 'oilpan', 'timing_cover', 'trans', 'trunk', 'intake_base'],
+  views: h => ({ bay: [[0.02, 1.95 + h, 2.55], [0, 0.6 + h, 1.0]], front: [[0.0, 1.15 + h, 3.3], [0, 0.55 + h, 1.4]], left: [[1.7, 1.45 + h, 1.25], [0.2, 0.6 + h, 0.9]], right: [[-1.7, 1.45 + h, 1.25], [-0.2, 0.6 + h, 0.9]], under: [[1.0, Math.max(0.3, h - 0.75), 2.0], [0, h + 0.15, 0.6]], whlf: [[1.85, 0.68 + h, 1.95], [0.7, 0.3 + h, 1.13]], all: [[3.9, 2.0, 4.3], [0, 0.5 + h * 0.6, 0]] }),
+  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'ect', 'loose', 'headgasket', 'knock', 'shifting', 'slipping', 'tbelt', 'combo'],
+  paints: () => [['Classic red', 0xb51419], ['Brilliant black', 0x111214], ['Crystal white', 0xeceee9], ['Montego blue', 0x1d2f6b], ['British racing green', 0x163a2a], ['Laguna blue', 0x2c5d9a], ['Merlot', 0x5a1626], ['Sunburst yellow', 0xf1c618]],
+  customer: () => `${pick(FIRST)} ${pick(LAST)} (weekend roadster)`, vin: () => 'JM1NA353' + ri(0, 9) + 'T0' + String(ri(100000, 999999)), odo: () => (ri(78, 210) * 1000 + ri(0, 999)).toLocaleString() + ' mi',
+  woSpec: '185/60R14 · 30 psi · oil 10W-30, 4 qt · wasted-spark coil pack (A = 1&4, B = 2&3) · timing belt 60k mi · battery in the trunk · OBD-II',
+  spec: [['Charging voltage', '13.8–14.8 V'], ['Coil pack', 'Primary 0.5–0.9 Ω · secondary 6–8 kΩ per tower pair (1–4, 2–3) · OL = open'], ['Spark plug wire', 'Under 16 kΩ · OL = open'], ['Fuel injector', '12–16 Ω'], ['Compression', '145–182 psi, all cylinders within 14 psi'], ['Tire pressure', '30 psi cold'], ['Oil', '10W-30, 4 qt with filter – fill at the cam cover'], ['Firing order', '1-3-4-2 · cylinder 1 at the front · waste spark pairs 1&4 and 2&3']],
+  howto: '<tr><td>Ignition</td><td>No distributor: a <b>coil pack</b> at the back of the head fires two plugs at once – coil A for cylinders 1 & 4, coil B for 2 & 3. A dead coil kills a pair. The plug wires run over the cam cover into the plug tubes.</td></tr><tr><td>Battery</td><td>The battery is in the <b>trunk</b> (passenger side). Open the trunk lid to test or replace it.</td></tr><tr><td>Timing belt</td><td>Rubber belt behind the covers at the front. Accessory belt, tensioner, water pump and the crank pulley come off first. Due every 60,000 miles.</td></tr>',
+  tips2: '<li><b>Misfire on two cylinders at once</b>: if it is 1 & 4 or 2 & 3, measure the coil pack tower pairs before buying plugs.</li>',
+  snd: { a: 70, b: 175, unev: 0.03 }, comp: [145, 182], battCCA: 430,
+  complaints: { tbelt: ['It\'s at 61,000 miles and I just bought it – no record of the timing belt ever being done. Please replace it.'], drained: ['Left the top down and the trunk light on all weekend. Now it just clicks.'], misfire: ['Check engine light is flashing and it feels like it\'s running on two cylinders. Bogs going up hills.'], nostart: ['Cranks and cranks but won\'t fire. No spark at all, my friend says.'], overheat: ['Temperature gauge climbs in traffic with the top down. Smells sweet.'] },
+};
+
+// ---------- Firebird Trans Am WS6 (2002): original long, low wedge hatchback; 5.7L aluminum pushrod V8 (LS1-type), coil-near-plug, T56 6-speed, solid rear axle ----------
+// GM cylinder numbering: odd cylinders on the driver side, even on the passenger side, 1 at the front left. Firing order 1-8-7-2-6-5-4-3.
+const ENG_FB = makeOHV8({ maker: 'gm', origin: [0, 0.37, 0.98], firing: [1, 8, 7, 2, 6, 5, 4, 3], beltZ: 0.4, ei: { thr: 0.0462, pumpFront: true },
+  pul: { crank: [0, 0, 0.088, 1], ac: [0.25, -0.07, 0.058, 1], ps: [0.21, 0.22, 0.05, 1], wp: [0, 0.2, 0.065, -1], idler: [-0.12, 0.26, 0.034, 1], alt: [-0.25, 0.08, 0.046, 1], ten: [-0.12, -0.03, 0.034, -1] },
+  order: ['crank', 'ten', 'alt', 'idler', 'wp', 'ps', 'ac'] });
+const fbW = p => [ENG_FB.origin[0] + p[0], ENG_FB.origin[1] + p[1], ENG_FB.origin[2] + p[2]];
+// ----- shape -----
+const FB_HH = 0.66, FB_HZ = 0.62, FB_HF = 2.28, FB_Z1 = -1.72;
+const fbEx = (z, c, w) => Math.exp(-Math.pow((z - c) / w, 2)), fbSm = t => t * t * (3 - 2 * t);
+const fbHoodF = x => FB_HF - 0.07 * Math.pow(Math.min(1, Math.abs(x) / FB_HH), 1.6);
+// single raised ram-air scoop down the middle of the hood, open at its front end
+const fbScoop = (x, z) => { const ax = Math.abs(x); if (ax > 0.3 || z < 1.02) return 0; const w = Math.pow(Math.cos(ax / 0.3 * PI / 2), 0.6), rise = fbSm(clamp((z - 1.02) / 0.5, 0, 1)), cut = z > 1.86 ? clamp(1 - (z - 1.86) / 0.025, 0, 1) : 1; return 0.04 * w * rise * cut; };
+function fbHoodY(x, z) { const t = clamp((z - FB_HZ) / (FB_HF - FB_HZ), 0, 1), ax = Math.min(1, Math.abs(x) / 0.72); return 0.925 - 0.25 * Math.pow(t, 1.2) - 0.03 * ax * ax + fbScoop(x, z); }
+const fbDrop = d => d > 0 ? 0.22 * fbSm(clamp(d / 0.2, 0, 1)) : 0; // the nose rolls off ahead of the hood edge and levels out at bumper height
+const fbFenY = z => { const zc = Math.min(z, fbHoodF(FB_HH)); return fbHoodY(FB_HH, zc) + 0.018 * clamp((2.1 - z) / 0.4, 0, 1) + 0.016 * fbEx(z, 1.28, 0.42) - fbDrop(z - fbHoodF(FB_HH)); };
+const fbBW = z => 0.8 - 0.06 * clamp((-0.4 - z) / 1.3, 0, 1);
+const fbBelt = z => 0.875 + 0.045 * fbSm(clamp((0.3 - z) / 2.0, 0, 1));
+const fbDeckY = z => 0.925 - 0.01 * clamp((-1.72 - z) / 0.7, 0, 1) - (z < -2.32 ? 0.16 * Math.pow((-2.32 - z) / 0.1, 2) : 0);
+const fbSh = z => { if (z >= FB_HZ) return fbFenY(z); if (z >= FB_Z1) return lerp(fbFenY(FB_HZ), fbBelt(z), fbSm(clamp((FB_HZ - z) / 0.3, 0, 1))); return fbDeckY(z); };
+const FB_S = {
+  hw: z => { let h = 0.935 + 0.012 * fbEx(z, 1.28, 0.45) + 0.018 * fbEx(z, -1.29, 0.5) - 0.01 * fbEx(z, -0.1, 0.6); if (z > 1.75) h -= 0.29 * Math.pow((z - 1.75) / 0.69, 1.8); if (z < -2.0) h -= 0.08 * Math.pow((-2.0 - z) / 0.42, 2); return h; },
+  sill: z => 0.2 + (z > 1.75 ? Math.pow((z - 1.75) / 0.69, 1.6) * 0.1 : 0) + (z < -1.75 ? Math.pow((-1.75 - z) / 0.67, 1.5) * 0.15 : 0),
+  sh: fbSh,
+  top: (x, z) => {
+    const ax = Math.abs(x);
+    if (z >= FB_HZ) { const xe = Math.min(ax, FB_HH), ef = fbHoodF(xe), hy = fbHoodY(xe, Math.min(z, ef)) - fbDrop(z - ef); if (ax <= FB_HH) return hy; return lerp(hy, fbFenY(z), fbSm(clamp((ax - FB_HH) / 0.12, 0, 1))); }
+    if (z >= FB_Z1) return fbSh(z);
+    return fbDeckY(z) - 0.02 * Math.pow(Math.min(1, ax / 0.85), 2);
+  },
+  ix: z => {
+    if (z >= FB_HF) return 0; const zc = fbHoodF(FB_HH); if (z > zc) return FB_HH * Math.pow((FB_HF - z) / (FB_HF - zc), 1 / 1.6); if (z >= FB_HZ) return FB_HH;
+    if (z > FB_HZ - 0.04) return lerp(fbBW(z), FB_HH, (z - FB_HZ + 0.04) / 0.04); if (z >= FB_Z1) return fbBW(z); return 0;
+  },
+  arches: [[1.28, 0.326, 0.38], [-1.285, 0.326, 0.385]], flare: 0.022, bulge: [-0.01, 0.006, 0.01, -0.004], shIn: 0.035, midIn: 0.1,
+  nose: { z0: 2.44, d: 0.05, cy: 0.42, k: 0.3 }, tail: { z0: -2.42, d: -0.04, cy: 0.6, k: 0.24 },
+  zs: [FB_HZ - 0.04, FB_HZ, FB_HZ - 0.0001, FB_Z1, FB_Z1 - 0.0001, ...Array.from({ length: 15 }, (_, i) => 2.21 + i * 0.005)],
+};
+const FB_G = { z0: FB_HZ - 0.03, z1: FB_Z1, ws: -0.2, rg: -0.42, belt: fbSh, bw: fbBW, rw: z => 0.62 - 0.07 * clamp((-0.4 - z) / 1.3, 0, 1), tuck: 0.03, crown: 0.03,
+  roof: z => { const yb = fbSh(z); if (z >= -0.2) return yb + (1.285 - yb) * Math.pow(clamp((FB_HZ - 0.03 - z) / 0.79, 0, 1), 0.86); if (z >= -0.42) return 1.285 + 0.004 * Math.sin((-0.2 - z) / 0.22 * PI); return 1.285 - (1.285 - yb) * Math.pow(clamp((-0.42 - z) / 1.3, 0, 1), 1.12); },
+  cp: z => clamp((-0.95 - z) / 0.12, 0, 1), pillars: [[-0.58, 0.016]], zs: [-0.58, -0.95, -1.07] };
+function buildBodyFirebird(C) {
+  const K = bkStart(C), { B, tag } = K; extraMats();
+  if (!M.fbTint) { M.fbTint = M.glass.clone(); M.fbTint.color.setHex(0x0a0d10); M.fbTint.opacity = 0.86; M.fbTint.userData = { body: true, glass: true }; }
+  bkLoft(K, FB_S); bkGreen(K, { ...FB_G, glassSide: M.fbTint, rearM: M.fbTint, aM: K.P });
+  [1, -1].forEach(s => {
+    bkSeamZ(K, 0.6, 3, 8, s); bkSeamZ(K, -0.72, 3, 8, s); bkSeamZ(K, 1.73, 2, 7, s);
+    bkHandle(K, s, -0.55, 0.8, M.trim); bkMirror(K, s, [0.84, 0.95, 0.5], 'paint');
+    // headlamps: slim projector strips tucked under the swept hood edge
+    const hg = new THREE.Group(); hg.position.set(s * 0.5, FB_S.top(0.5, 2.37) - 0.035, 2.375); hg.rotation.set(-0.42, s * 0.5, s * 0.03); B.add(hg);
+    rbox(hg, 0.3, 0.062, 0.06, 0.024, M.trim, [0, 0, -0.012]); tag(rbox(hg, 0.29, 0.052, 0.05, 0.022, 'lens', [0, 0.001, -0.002]), 'Headlight');
+    [-0.08, 0.0, 0.08].forEach(x => { cylZ(hg, 0.017, 0.04, 'chrome', [s * x, 0.002, 0.0], 18); sph(hg, 0.011, 'bulb', [s * x, 0.002, 0.02]); }); box(hg, 0.25, 0.004, 0.004, M.drl, [0, -0.02, 0.023]);
+    tag(rbox(B, 0.14, 0.04, 0.03, 0.014, M.amberL, [s * 0.5, 0.4, 2.36], [0, s * 0.5, 0]), 'Turn signal'); tag(cylZ(B, 0.028, 0.03, 'lens', [s * 0.36, 0.33, 2.42], 18), 'Fog lamp');
+    tag(rbox(B, 0.012, 0.02, 0.08, 0.006, M.amberL, [s * (bkSideX(K, 0.55, 1.85) + 0.004), 0.55, 1.85]), 'Side marker');
+    // tail lamps: two wide units, dark centre panel between them
+    tag(rbox(B, 0.5, 0.11, 0.05, 0.02, 'tail', [s * 0.5, 0.74, -2.44], [0.08, s * -0.14, 0]), 'Tail light'); for (let i = 0; i < 5; i++) box(B, 0.006, 0.09, 0.006, M.trim, [s * (0.3 + i * 0.09), 0.74, -2.468], [0.08, s * -0.14, 0]); rbox(B, 0.1, 0.05, 0.012, 0.012, 'white', [s * 0.33, 0.715, -2.466], [0.08, s * -0.14, 0]);
+    tag(rbox(B, 0.012, 0.02, 0.08, 0.006, 'tail', [s * (bkSideX(K, 0.6, -2.15) + 0.004), 0.6, -2.15]), 'Side marker');
+    tag(box(B, 0.035, 0.06, 2.1, M.trim, [s * 0.935, 0.235, -0.02]), 'Rocker panel');
+    // rear wing: pedestals and blade across the tail
+    tag(rbox(B, 0.05, 0.07, 0.16, 0.015, 'paint', [s * 0.66, fbDeckY(-2.2) + 0.04, -2.2]), 'Wing pedestal');
+    // hood-edge vents behind the front wheels
+    for (let i = 0; i < 4; i++) box(B, 0.006, 0.018, 0.1, M.trim, [s * (bkSideX(K, 0.64, 0.82) + 0.003), 0.6 + i * 0.025, 0.82]);
+  });
+  tag(rbox(B, 1.44, 0.02, 0.2, 0.012, 'paint', [0, fbDeckY(-2.2) + 0.085, -2.21], [-0.12, 0, 0]), 'Rear wing'); rbox(B, 1.44, 0.006, 0.04, 0.003, M.trim, [0, fbDeckY(-2.2) + 0.09, -2.31], [-0.12, 0, 0]);
+  rbox(B, 0.4, 0.11, 0.02, 0.02, M.trim, [0, 0.74, -2.455], [0.08, 0, 0]);
+  // nose: low wide intake under the beak + a slot either side; rear: plate recess, valance, dual tips (driver side)
+  const GR = std({ map: TX.grille, roughness: 0.6, metalness: 0.4 });
+  tag(rbox(B, 0.62, 0.07, 0.05, 0.03, GR, [0, 0.39, 2.478], [-0.1, 0, 0]), 'Lower grille'); rbox(B, 0.66, 0.088, 0.04, 0.04, M.trim, [0, 0.39, 2.47], [-0.1, 0, 0]);
+  tag(box(B, 1.5, 0.014, 0.12, M.trim, [0, 0.29, 2.34]), 'Front air dam');
+  rbox(B, 0.34, 0.17, 0.02, 0.02, M.trim, [0, 0.55, -2.45]); rbox(B, 0.3, 0.15, 0.008, 0.008, M.plate || (M.plate = std({ map: canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c3c7a'; g.font = '700 64px Barlow Condensed, Arial Narrow'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WRN 4B4Y', w / 2, h / 2 + 4); g.fillStyle = '#b01c1c'; g.font = '600 18px Barlow'; g.fillText('ALABAMA', w / 2, 16); }), roughness: 0.5 })), [0, 0.55, -2.462]);
+  tag(rbox(B, 1.3, 0.08, 0.05, 0.02, M.trim, [0, 0.4, -2.41]), 'Rear valance');
+  [0.4, 0.53].forEach(x => { tag(cylZ(B, 0.04, 0.12, 'chrome', [x, 0.31, -2.43], 20), 'Exhaust tip'); cylZ(B, 0.033, 0.125, 'blackM', [x, 0.31, -2.43], 18); });
+  tag(rbox(B, 1.36, 0.035, 0.1, 0.015, M.trim, [0, fbSh(0.6) + 0.012, 0.6], [0.15, 0, 0]), 'Cowl panel');
+  bkLidGap(K, { half: FB_HH, z0: FB_HZ, zf: fbHoodF, Y: fbHoodY });
+  // hatch outline around the big rear glass
+  [1, -1].forEach(s => bkSeamPath(K, [-1.0, -1.3, -1.6, -1.85, -2.05].map(z => [s * (z < FB_Z1 ? 0.7 : FB_G.rw(z) + 0.035), (z < FB_Z1 ? fbDeckY(z) : FB_G.roof(z)) + 0.003, z])));
+  bkSeamPath(K, [-0.7, -0.35, 0, 0.35, 0.7].map(x => [x, fbDeckY(-2.33) + 0.0, -2.33]));
+  bkInterior(K, { seats: [[0.38, 0.24, -0.5], [-0.38, 0.24, -0.5]], bench: [0.3, -1.2, 1.0], dash: [0.8, 0.22, 1.5], wheel: [0.38, 0.86, -0.06], console: [0.42, 0.62, 0.15, -0.4] });
+  bkBay(K, { z0: FB_HZ, z1: 2.0, x: 0.68, top: z => fbHoodY(0.68, clamp(z, FB_HZ, 2.08)) - 0.05, bot: 0.28, radY: [0.3, 0.6], towers: [1.28, 0.66], fwY: 0.68 });
+  bkChassis(K, { wellX: 0.85, wells: [[1.28, 0.326, 0.39, 0.34], [-1.285, 0.326, 0.395, 0.35]], rocker: [-0.95, 0.95], floorY: 0.17, floor: [-1.05, 0.55], floorW: 0.62, tunnel: [-1.1, 0.6], tunnelH: 0.3, railX: 0.5, railY: 0.24, railF: [0.6, 2.25], railR: [-2.2, -1.1],
+    axles: [1.28, -1.285], wheelY: [0.326, 0.326], tank: [0, 0.32, -0.85, 0.8, 0.2, 0.42], shockM: 'blackM', solidRear: true,
+    walls: [[1.5, 0.03, 0.62, [0, 0.55, -1.95], 'Hatch floor', 'blackM'], [1.5, 0.4, 0.03, [0, 0.75, -1.6], 'Rear seat back', M.interior]],
+    exhaust: [[[0.36, 0.33, 0.96], [0.34, 0.26, 0.82], [0.3, 0.21, 0.66]], [[-0.36, 0.33, 0.96], [-0.34, 0.26, 0.82], [-0.3, 0.21, 0.66]], [[0.28, 0.21, 0.2], [0.1, 0.2, -0.06], [0.0, 0.2, -0.2]], [[-0.28, 0.21, 0.2], [-0.1, 0.2, -0.06], [0.0, 0.2, -0.2]], [[0.0, 0.2, -0.2], [0.04, 0.21, -1.0], [0.18, 0.25, -1.7], [0.22, 0.27, -1.85]], [[0.4, 0.3, -2.17], [0.4, 0.31, -2.38]], [[0.53, 0.3, -2.17], [0.53, 0.31, -2.38]]],
+    mufflers: [[[0.32, 0.27, -2.02], 0.46, 0.14, 0.3]] });
+  contactShadow(1.98, 5.0, -0.02);
+}
+function hoodFirebird() {
+  bkLid('hood', 'Hood', { half: FB_HH - 0.011, z0: FB_HZ, zf: x => fbHoodF(x) - 0.008, Y: fbHoodY, ang: 1.2, pad: true,
+    extra(g, at) { // scoop mouth: dark mesh opening at the front of the raised centre panel
+      const v = at(0, 1.855, -0.004); rbox(g, 0.42, 0.034, 0.012, 0.012, 'blackM', [v[0], v[1] + 0.012, v[2] + 0.004]); for (let i = -4; i <= 4; i++) box(g, 0.006, 0.03, 0.006, M.trim, [v[0] + i * 0.045, v[1] + 0.012, v[2] + 0.012]);
+    } });
+}
+// ----- engine -----
+const FBK = {
+  blockM: 'castAlu', blockName: 'Engine block (aluminum, iron liners)', headM: 'castAlu', vcM: 'castAlu', vcRibM: 'castAlu', ign: 'cop', panM: 'castAlu', sumpL: 0.3, coilM: 'blackP',
+  oilCap: b => b.s > 0, breather: b => b.s < 0, vcReq: b => [...b.cyls.map(c => 'coil_' + c), ...(b.s < 0 ? ['pcv'] : [])],
+  // coils sit in a row on top of each valve cover; short wires drape over the outer edge to plugs low on the side of the head
+  coilAt: c => { const b = bankOf(c), p = BP(b, 0.03, EI.headTop + 0.06 + 0.024, ENG.cz[c]); return { p, q: [b.ax[0] * 0.9 + b.n[0] * 0.45, b.ax[1] * 0.9 + b.n[1] * 0.45, 0] }; },
+  coilWire: (c, C, E, pl) => { const b = bankOf(c), z = ENG.cz[c], HW = EI.headW / 2; return [BP(b, 0.058, EI.headTop + 0.072, z + 0.02), BP(b, HW + 0.03, EI.headTop + 0.05, z + 0.025), BP(b, HW + 0.05, EI.headTop - 0.04, z + 0.02), dzAdd(E, pl.d, 0.045), E]; },
+  headReq: b => ['plenum', ...b.cyls.map(c => 'coil_' + c)],
+  coverReq: ['waterpump', 'tensioner', 'idler', 'thermostat'], flex: { name: 'Flywheel & ring gear', flywheel: true, r: 0.15, bolts: 6, req: ['clutch'] },
+  collector: b => [b.s * 0.34, -0.065, -0.1], exM: 'steel', headers: true,
+  tenArm: [-0.05, -0.05], starterP: [-0.21, -0.1, -0.2], filterP: [-0.11, -0.2, 0.14], filterQ: [-0.25, -1, 0.35], drainP: [0.06, -0.268, -0.02], dipstick: { p: [0.38, 0.24, -0.22], L: 0.3 },
+  ckp: { p: [-0.18, -0.07, -0.22] }, cmp: { p: [0, 0.2, -0.32], dir: [0, 0.25, -1] }, thermo: { p: [-0.075, 0.17, 0.37], out: [0, 0.045, 0.05], dir: [0, 0.5, 1] }, ectP: [0.2, 0.215, 0.265],
+  pcv: [[-0.18, 0.43, -0.12], [-0.16, 0.47, -0.08], [-0.08, 0.47, -0.06], [-0.03, 0.455, -0.06]],
+  harnessBuild(g) { EI.banks.forEach(b => { const p = z => BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, z); tube(g, [p(0.24), p(0.08), p(-0.1), p(-0.24), [b.s * 0.08, 0.42, -0.29]], 0.007, 'blackP', 24, 6); b.cyls.forEach(c => { const q = BP(b, -EI.headW / 2 - 0.012, EI.headTop + 0.03, ENG.cz[c]); rbox(g, 0.014, 0.012, 0.018, 0.003, 'darkP', q); }); }); tube(g, [[-0.16, 0.39, 0.25], [0, 0.42, 0.27], [0.16, 0.39, 0.25]], 0.007, 'blackP', 16, 6); rbox(g, 0.05, 0.03, 0.04, 0.006, 'blackP', [0.08, 0.42, -0.31]); mergeMeshes(g); },
+};
+function buildFixedFirebird(E, C) {
+  const tag = (o, n) => { o.userData.fixed = n; return o; };
+  buildBlock(E, FBK, tag);
+  [1, -1].forEach(s => { tag(rbox(E, 0.06, 0.07, 0.1, 0.01, 'blackM', [s * 0.235, -0.06, -0.02]), 'Engine mount'); cyl(E, 0.03, 0.03, 0.06, 'rubber', [s * 0.255, -0.12, -0.02]); });
+  tag(cylAlong(E, 0.022, 0.022, [-0.16, -0.12, 0.14], [-0.1, -0.17, 0.15], 'castAlu', 16), 'Oil filter adapter');
+  // steam vent pipe across the front of both heads
+  tag(tube(E, [[0.27, 0.19, 0.245], [0.2, 0.235, 0.29], [0.06, 0.25, 0.31], [-0.06, 0.25, 0.31], [-0.2, 0.235, 0.29], [-0.27, 0.19, 0.245]], 0.006, 'steel', 24, 6), 'Coolant steam vent pipe');
+}
+function definePartsFirebird() {
+  hoodFirebird();
+  kitBattery({ p: [-0.56, 0.58, 1.74], size: [0.26, 0.18, 0.17], bay: true, cableDir: [0.05, -0.04, 0] });
+  kitFuses({ p: [0.58, 0.69, 1.06], bay: true, ecu: 'PCM', lidName: 'Underhood fuse center cover' });
+  kitECU({ p: [-0.58, 0.66, 1.24], r: [0, 0, -0.12], name: 'PCM (powertrain control module)', bay: true });
+  kitMaster({ p: [0.46, 0.8, 0.72], bay: true });
+  defineEngineInternals(FBK); dzValveCovers(FBK); dzPlugs(FBK); dzExhaust(FBK); dzFront(FBK); dzBottom(FBK); dzSensors(FBK);
+  // composite intake manifold with long runners, cable throttle body at the front, port injectors and fuel rails under black covers
+  const comp = M.composite || (M.composite = std({ color: 0x232426, roughness: 0.55, metalness: 0.15 }));
+  part('plenum', { n: 'Intake manifold (composite)', sku: 'plenum', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['throttle_body', 'pcv', 'harness', 'fuelrail'], dir: [0, 1, 0],
+    bolts: [-0.17, 0.0, 0.17].flatMap(z => [-1, 1].map(s => [s * 0.15, 0.31, z, 0, 1, 0, 0.8])),
+    build(g) {
+      zSlab(g, [[-0.11, 0.3], [0.11, 0.3], [0.13, 0.33], [0.13, 0.38], [0.1, 0.43], [-0.1, 0.43], [-0.13, 0.38], [-0.13, 0.33]], EI.zR + 0.04, EI.zF - 0.03, comp, null, 0.014);
+      EI.banks.forEach(b => ohvValves(b).filter(v => v.kind === 'in').forEach(v => { const p = BP(b, -EI.headW / 2 - 0.012, EI.y0 + 0.034, v.z); tube(g, [p, [p[0] - b.s * 0.02, p[1] + 0.04, v.z], [b.s * 0.12, 0.425, v.z], [b.s * 0.05, 0.44, v.z]], 0.021, comp, 14, 10); }));
+      for (let i = -3; i <= 3; i++) box(g, 0.18, 0.008, 0.012, comp, [0, 0.433, i * 0.068]);
+      cylZ(g, 0.044, 0.04, comp, [0, 0.385, EI.zF - 0.01], 28); rbox(g, 0.06, 0.02, 0.05, 0.006, 'darkP', [0.06, 0.44, -0.15]);
+      mergeMeshes(g);
+    } });
+  part('throttle_body', { n: 'Throttle body (cable)', sku: 'throttle_body', sys: 'Fuel & air', par: 'E', p: [0, 0.385, EI.zF + 0.04], bay: true, req: ['intake_tube'], dir: [0, 0.3, 1],
+    bolts: [[0.044, 0.044, -0.02, 0, 0, 1, 0.75], [-0.044, 0.044, -0.02, 0, 0, 1, 0.75], [0.044, -0.044, -0.02, 0, 0, 1, 0.75], [-0.044, -0.044, -0.02, 0, 0, 1, 0.75]],
+    build(g) { cylZ(g, 0.045, 0.05, 'alu', [0, 0, 0], 28); box(g, 0.11, 0.11, 0.01, 'alu', [0, 0, -0.024]); cylZ(g, 0.038, 0.052, M.bore || (M.bore = std({ color: 0x141414, roughness: 0.7, side: THREE.DoubleSide })), [0, 0, 0], 24); box(g, 0.07, 0.002, 0.03, 'steel', [0, 0, 0.01], [0.3, 0, 0]); cylX(g, 0.03, 0.01, 'steel', [0.055, 0, 0], 18); rbox(g, 0.03, 0.04, 0.04, 0.006, 'blackP', [-0.06, 0.0, -0.005]); } });
+  const railP = b => BP(b, -EI.headW / 2 - 0.045, EI.y0 + 0.075, 0);
+  part('fuelrail', { n: 'Fuel rails (under covers)', sku: 'fuelrail', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, dir: [0, 1, 0],
+    bolts: EI.banks.flatMap(b => [0.15, -0.15].map(z => { const p = railP(b); return [p[0], p[1] + 0.03, z, 0, 1, 0, 0.7]; })),
+    build(g) { EI.banks.forEach(b => { const p = railP(b); cylZ(g, 0.008, 0.46, 'steel', [p[0], p[1], -0.01], 12); rbox(g, 0.07, 0.022, 0.46, 0.01, comp, [p[0] - b.s * 0.005, p[1] + 0.022, -0.01]); for (let i = -2; i <= 2; i++) box(g, 0.06, 0.004, 0.006, 'darkP', [p[0] - b.s * 0.005, p[1] + 0.034, i * 0.08]); }); tube(g, [[railP(EI.banks[0])[0], railP(EI.banks[0])[1], 0.23], [0.06, 0.37, 0.3], [-0.06, 0.37, 0.3], [railP(EI.banks[1])[0], railP(EI.banks[1])[1], 0.23]], 0.005, 'steel', 20, 6); } });
+  Object.keys(EI.cyl).map(Number).forEach(c => { const b = bankOf(c), rp = railP(b), p = [rp[0] + b.s * 0.006, rp[1] - 0.03, ENG.cz[c]], d = V(b.s * 0.35, 1, 0).normalize();
+    part('injector_' + c, { n: `Fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'plenum', p, q: [d.x, d.y, 0], bay: true, tool: 'hand', req: ['fuelrail'], dir: [d.x, d.y, 0], meter: 'injector', steth: 'injector', cyl: c,
+      build(g) { cyl(g, 0.0075, 0.0075, 0.032, 'darkP', [0, 0, 0], null, 14); cyl(g, 0.0055, 0.004, 0.012, 'steel', [0, -0.021, 0], null, 10); torus(g, 0.0075, 0.002, 'green', [0, 0.015, 0], [PI / 2, 0, 0], 14, 6); rbox(g, 0.012, 0.012, 0.014, 0.003, 'blackP', [b.s * 0.012, 0.008, 0]); } }); });
+  defineTransManual({ name: 'Manual transmission (T56 6-speed)', len: 0.74, w: 0.24, h: 0.22, ds: [[0, 0.36, -0.23], [0, 0.33, -1.12]], dsName: 'Driveshaft (aluminum)', dsR: 0.042, req: ['driveshaft', 'starter', 'cat_1', 'cat_2'], shiftZ: -0.62 });
+  const RP = [0, 0.44, 2.02], up = radPort(RP, -0.6, -0.36, 0.14), lo = radPort(RP, -0.6, 0.36, -0.14);
+  kitRadiator({ p: RP, tilt: -0.6, w: 0.72, h: 0.38, fanP: [0, 0.48, 1.92], bay: true, ports: [[-0.36, 0.14, 0.019], [0.36, -0.14, 0.021]] });
+  kitHoses({ bay: true, upper: [fbW([-0.075, 0.215, 0.42]), fbW([-0.1, 0.235, 0.52]), [-0.25, 0.6, 1.74], [up[0] + 0.01, up[1] + 0.02, up[2] - 0.08], up], lower: [fbW([0.07, 0.17, 0.43]), fbW([0.16, 0.06, 0.52]), [0.3, 0.37, 1.8], [lo[0], lo[1] + 0.01, lo[2] - 0.08], lo] });
+  kitDegas({ p: [-0.58, 0.64, 0.84], bay: true, name: 'Coolant reservoir' });
+  kitAir({ p: [0.3, 0.6, 1.76], size: [0.34, 0.12, 0.26], bay: true, filterName: 'Engine air filter (ram-air box)', outlet: [[0.16, 0.62, 1.67], [0.14, 0.625, 1.655]], maf: { p: [0.12, 0.63, 1.62], q: [-0.4, 0.15, -1] },
+    tube: [[0.1, 0.64, 1.58], [0.06, 0.7, 1.48], fbW([0, 0.385, 0.38]), fbW([0, 0.385, 0.33])] });
+  o2Kit('o2_b1s1', 'Upstream O2 sensor (bank 1)', 'o2_up', [0.345, 0.31, 0.84], [0.5, 0.86, 0]);
+  o2Kit('o2_b2s1', 'Upstream O2 sensor (bank 2)', 'o2_up', [-0.345, 0.31, 0.84], [-0.5, 0.86, 0]);
+  kitCats([{ b: 1, p: [0.29, 0.21, 0.44], len: 0.24, s2: [[0.25, 0.235, 0.25], [0.6, 0.8, 0]] }, { b: 2, p: [-0.29, 0.21, 0.44], len: 0.24, s2: [[-0.25, 0.235, 0.25], [-0.6, 0.8, 0]] }]);
+  kitWheels({ xF: 0.768, xR: 0.77, zF: 1.28, zR: -1.285, f: { r: 0.326, rim: 0.216, w: 0.275, rot: 0.15 }, b: { r: 0.326, rim: 0.216, w: 0.275, rot: 0.15 }, lug: 5, spokes: 10, twist: 0.25, rimM: 'rim', caliperM: 'caliper', calW: 0.07 });
+}
+function buildExtrasFirebird(C, E) {
+  const t = (o, n) => { o.userData.fixed = n; return o; };
+  t(box(C, 0.28, 0.012, 0.19, 'blackM', [-0.56, 0.48, 1.74]), 'Battery tray');
+  t(rbox(C, 0.36, 0.03, 0.22, 0.01, 'blackM', [0.3, 0.52, 1.76]), 'Air box mount');
+  t(cylAlong(C, 0.025, 0.025, [0, 0.3, -1.15], [0, 0.28, -0.35], 'blackM', 12), 'Torque arm');
+  t(cylAlong(C, 0.018, 0.018, [0.62, 0.33, -1.33], [-0.5, 0.3, -1.33], 'blackM', 12), 'Panhard bar');
+}
+VEH.firebird = {
+  id: 'firebird', auto: true, priceK: 1.1, short: 'Firebird Trans Am', name: 'Firebird Trans Am WS6 5.7L', title: '2002 Firebird Trans Am WS6', scan: '2002 TRANS AM WS6 5.7L V8', manual: '2002 Firebird Trans Am WS6 – 5.7L aluminum pushrod V8 (LS1), coil-near-plug ignition, T56 6-speed manual, solid rear axle',
+  cyl: 8, ign: 'cop', eng: () => ENG_FB, build: { body: buildBodyFirebird, fixed: buildFixedFirebird, parts: definePartsFirebird, extras: buildExtrasFirebird },
+  psi: 30, hoodName: 'hood', hoodBtn: 'hood', labor: 1.1, seize: 6400, padTop: 0.2, oilFill: 'valvecover_l', oilFillTxt: 'the oil fill cap on the driver-side valve cover', dtc: COP_DTC, mafMul: 1.35,
+  tips: [[0.4, 0.31, -2.5], [0.53, 0.31, -2.5]], steam: [0, 0.9, 1.6], prop: [[0.64, 0.78, 2.08], [0.64, 1.95, 1.0]], jumpBox: [-0.56, 0.84, 1.74], charger: [-0.56, 0.84, 1.62],
+  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'fan', 'throttle_body', 'hood', 'intake_tube', 'oilpan', 'timing_cover', 'trans', 'fuelrail'],
+  views: h => ({ bay: [[0.05, 2.0 + h, 2.85], [0, 0.62 + h, 1.15]], front: [[0.0, 1.1 + h, 3.7], [0, 0.55 + h, 1.7]], left: [[1.9, 1.5 + h, 1.55], [0.25, 0.6 + h, 1.05]], right: [[-1.9, 1.5 + h, 1.55], [-0.25, 0.6 + h, 1.05]], under: [[1.1, Math.max(0.3, h - 0.75), 2.4], [0, h + 0.2, 0.8]], whlf: [[2.05, 0.72 + h, 2.2], [0.77, 0.33 + h, 1.28]], all: [[4.5, 2.1, 5.0], [0, 0.5 + h * 0.6, 0]] }),
+  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'headgasket', 'timing', 'knock', 'shifting', 'slipping', 'lifter', 'combo'],
+  paints: () => [['Bright red', 0xb3121a], ['Onyx black', 0x101113], ['Arctic white', 0xebedec], ['Navy blue metallic', 0x1a2a55], ['Pewter metallic', 0x6f7276], ['Sunset orange', 0xd6561c], ['Maple red metallic', 0x5c1218], ['Sport gold', 0xb08a3a]],
+  customer: () => `${pick(FIRST)} ${pick(LAST)} (weekend cruiser)`, vin: () => '2G2FV22G' + ri(0, 9) + '2' + String(ri(100000, 999999)), odo: () => (ri(58, 176) * 1000 + ri(0, 999)).toLocaleString() + ' mi',
+  woSpec: '275/40ZR17 · 30 psi · oil 5W-30, 5.5 qt · coolant DEX-COOL · coil-near-plug, firing order 1-8-7-2-6-5-4-3 · battery under the hood (passenger front) · OBD-II',
+  spec: [['Charging voltage', '13.8–14.8 V at idle'], ['Ignition coil (each)', 'Primary 0.5–0.8 Ω · OL = open'], ['Fuel injector', '11.5–12.5 Ω'], ['Compression', '155–195 psi, all cylinders within 10%'], ['Tire pressure', '30 psi cold'], ['Oil', '5W-30, 5.5 qt with filter'], ['Firing order', '1-8-7-2-6-5-4-3 · odd cylinders driver side']],
+  howto: '<tr><td>Ignition</td><td>No distributor: eight coils sit in a row on top of the valve covers, each with a short wire down to its plug low on the side of the head. Swap coils between cylinders to find a bad one.</td></tr><tr><td>Fuel</td><td>Port injection: the injectors sit in the composite intake manifold under the black fuel-rail covers. Rails off first, then the injectors pull out.</td></tr><tr><td>Battery</td><td>The battery is under the hood at the passenger-side front.</td></tr><tr><td>Rear axle</td><td>Solid axle with a torque arm and a Panhard bar – no CV axles at the back.</td></tr>',
+  tips2: '<li><b>Ticking that follows engine speed</b>: a collapsed lifter. Compare the cylinders with the stethoscope, then pull the valve cover and rockers and look at the pushrods.</li>',
+  snd: { a: 46, b: 122, unev: 0.14 }, comp: [155, 195], battCCA: 690,
+  complaints: { drained: ['Sat all winter under a cover. Now it just clicks when I turn the key.'], misfire: ['Check engine light is flashing and it shakes at idle. Lost some power off the line too.'], overheat: ['Temperature climbs past 230 sitting in traffic and the fans don\'t seem to keep up.'], lifter: ['Started ticking on the highway – sounds like a sewing machine. Now it stumbles at idle.'], slipping: ['Revs climb in 3rd and 4th when I get on it, but the car doesn\'t pull. Smells like burnt clutch.'] },
+};
+
+// ---------- 911 GT3 RS (992, 4.0L): original wide-body track version of our rear-engined fastback – central front radiator venting through the front lid,
+// fender louvres, canards, swan-neck rear wing on the engine lid, diffuser. Naturally aspirated 4.0 flat-six with a dry sump, six individual throttle
+// bodies and direct injection, 9,000 rpm. 7-speed dual-clutch transaxle (PDK), rear-wheel drive with rear-axle steering, centre-lock wheels, ceramic brakes.
+const ENG_RS = { ...ENG_911, origin: [0, 0.43, -1.66], ei: { boreR: 0.051, thr: 0.0408 },
+  pul: { crank: [0, 0, 0.08, 1], wp: [-0.18, 0.12, 0.055, 1], alt: [0, 0.27, 0.045, 1], ac: [0.185, 0.125, 0.05, 1], ten: [0.12, 0.02, 0.032, -1] },
+  order: ['crank', 'wp', 'alt', 'ac', 'ten'] };
+const rsW = p => [-p[0], ENG_RS.origin[1] + p[1], ENG_RS.origin[2] - p[2]]; // engine space -> car space (engine faces backwards)
+// ----- shape: the 911 body, widened, lowered, with deeper aero -----
+const RS_S = { ...P9_S,
+  hw: z => P9_S.hw(z) + 0.018 + 0.018 * p9ex(z, 1.2, 0.45) + 0.006 * p9ex(z, -1.2, 0.5),
+  sill: z => 0.182 + (z > 1.62 ? Math.pow((z - 1.62) / 0.5, 1.6) * 0.075 : 0) + (z < -1.62 ? Math.pow((-1.62 - z) / 0.56, 1.5) * 0.12 : 0),
+  arches: [[1.2, 0.35, 0.395], [-1.15, 0.367, 0.41]], flare: 0.02,
+  nose: { z0: 2.12, d: 0.05, cy: 0.44, k: 0.3 }, tail: { z0: -2.15, d: -0.07, cy: 0.58, k: 0.3 } };
+function rsMats() {
+  carbonMat();
+  if (!M.rsVent) M.rsVent = std({ map: canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#070708'; g.fillRect(0, 0, w, h); g.fillStyle = '#26282b'; for (let y = 2; y < h; y += 8) g.fillRect(0, y, w, 3); }), roughness: 0.6, metalness: 0.3 });
+  if (!M.rsTi) M.rsTi = std({ color: 0x6d6a66, metalness: 0.85, roughness: 0.32 });
+  if (!M.rsCer) M.rsCer = std({ color: 0x3a3b3d, metalness: 0.3, roughness: 0.75 });
+}
+function buildBodyRS(C) {
+  const K = bkStart(C), { B, tag } = K; extraMats(); rsMats(); const CF = M.carbonBody, vent = M.rsVent;
+  bkLoft(K, RS_S); bkGreen(K, { ...P9_G, glassSide: M.glassRace });
+  const top = (x, z) => RS_S.top(x, z);
+  [1, -1].forEach(s => {
+    bkSeamZ(K, 0.6, 3, 8, s); bkSeamZ(K, -0.46, 3, 8, s);
+    bkHandle(K, s, -0.33, 0.76, M.trim); bkMirror(K, s, [0.82, 0.88, 0.42], CF);
+    // deep side intake ahead of the rear wheel, with a carbon lip
+    const iz = -0.68, ix = bkSideX(K, 0.55, iz); tag(rbox(B, 0.04, 0.15, 0.3, 0.03, vent, [s * (ix - 0.01), 0.55, iz], [0, s * -0.14, 0]), 'Side air intake'); rbox(B, 0.02, 0.17, 0.02, 0.008, CF, [s * (ix + 0.004), 0.55, iz + 0.15], [0, s * -0.14, 0]);
+    // headlamps: same slim units, smoked housings
+    const hg = new THREE.Group(); hg.position.set(s * 0.6, 0.632, 2.035); hg.rotation.set(-0.62, s * 0.42, 0); B.add(hg);
+    rbox(hg, 0.27, 0.11, 0.03, 0.03, M.trim, [0, 0, -0.012]); rbox(hg, 0.25, 0.09, 0.01, 0.025, 'blackM', [0, 0, 0.002]); tag(rbox(hg, 0.26, 0.1, 0.02, 0.03, 'lens', [0, 0, 0.008]), 'Headlight'); cylZ(hg, 0.03, 0.02, 'chrome', [s * 0.06, 0.005, 0.006], 20); cylZ(hg, 0.018, 0.022, M.drl, [s * 0.06, 0.005, 0.008], 16); cylZ(hg, 0.026, 0.02, 'chrome', [s * -0.055, 0.005, 0.006], 20); rbox(hg, 0.22, 0.01, 0.012, 0.004, M.drl, [0, -0.036, 0.012]);
+    tag(rbox(B, 0.18, 0.026, 0.02, 0.01, M.drl, [s * 0.6, 0.39, 2.13], [0, s * 0.35, 0]), 'Daytime running lamp');
+    // louvres cut into the top of each front fender (wheel-arch pressure relief)
+    for (let i = 0; i < 7; i++) { const z = 1.05 + i * 0.045, x = 0.66, y = top(x, z); tag(rbox(B, 0.16, 0.01, 0.024, 0.004, CF, [s * x, y + 0.003, z], [0.3, 0, s * -0.12]), 'Fender louvre'); }
+    // canards on the bumper corners, carbon side skirts
+    [0.0, 0.07].forEach(dy => tag(rbox(B, 0.14, 0.008, 0.12, 0.004, CF, [s * 0.8, 0.46 + dy, 1.98 - dy * 0.6], [0.0, s * 0.5, s * 0.12]), 'Canard'));
+    tag(rbox(B, 0.05, 0.05, 2.0, 0.012, CF, [s * 0.92, 0.2, -0.0]), 'Side skirt');
+    // tail: full-width light bar pieces
+    tag(rbox(B, 0.4, 0.05, 0.03, 0.018, 'tail', [s * 0.38, 0.715, -2.212], [0.22, s * -0.12, 0]), 'Tail light'); rbox(B, 0.36, 0.008, 0.01, 0.003, 'white', [s * 0.37, 0.695, -2.22], [0.22, s * -0.12, 0]); rbox(B, 0.12, 0.03, 0.03, 0.01, M.amberL, [s * 0.6, 0.665, -2.17], [0.2, s * -0.6, 0]);
+    tag(rbox(B, 0.08, 0.02, 0.012, 0.006, M.amberL, [s * 0.79, 0.5, 1.84], [0, s * 0.9, 0]), 'Side marker');
+    // roof fins
+    tag(rbox(B, 0.006, 0.02, 0.5, 0.003, CF, [s * 0.36, P9_G.roof(-0.35) + 0.012, -0.38]), 'Roof fin');
+    // rear-axle steering actuator, halfshaft
+    tag(rbox(B, 0.06, 0.06, 0.16, 0.012, 'blackP', [s * 0.56, 0.3, -1.28]), 'Rear-axle steering actuator'); tag(cylAlong(B, 0.02, 0.02, [s * 0.6, 0.3, -1.25], [s * 0.7, 0.33, -1.2], 'steel', 10), 'Rear steering tie rod');
+    tag(cylAlong(B, 0.024, 0.024, [s * 0.15, 0.36, -1.15], [s * 0.7, 0.367, -1.15], 'steel', 12), 'Rear halfshaft');
+  });
+  // front: big central intake (radiator), side intakes, carbon splitter
+  [[0, 0.5, 0.42, 0.14], [0.47, 0.22, 0.42, 0.12], [-0.47, 0.22, 0.42, 0.12]].forEach(([x, w, y, h]) => tag(rbox(B, w, h, 0.03, 0.035, vent, [x, y, 2.158 - Math.abs(x) * 0.1], [0, -x * 0.7, 0]), 'Bumper intake'));
+  tag(rbox(B, 1.6, 0.014, 0.16, 0.006, CF, [0, 0.245, 2.07]), 'Front splitter'); [1, -1].forEach(s => rbox(B, 0.01, 0.05, 0.12, 0.004, CF, [s * 0.5, 0.225, 2.08]));
+  // rear: carbon diffuser with strakes, louvred valance, plate, twin titanium tips
+  tag(rbox(B, 1.3, 0.016, 0.32, 0.006, CF, [0, 0.3, -2.07], [-0.16, 0, 0]), 'Rear diffuser'); for (let i = -3; i <= 3; i++) if (i) rbox(B, 0.008, 0.05, 0.28, 0.003, CF, [i * 0.17, 0.285, -2.08], [-0.16, 0, 0]);
+  tag(rbox(B, 1.1, 0.06, 0.03, 0.02, vent, [0, 0.43, -2.2]), 'Rear valance vent'); rbox(B, 0.3, 0.15, 0.01, 0.01, M.plate || (M.plate = std({ color: 0xf2f2ee })), [0, 0.57, -2.222]);
+  [1, -1].forEach(s => { tag(cylZ(B, 0.04, 0.08, M.rsTi, [s * 0.1, 0.31, -2.26], 22), 'Exhaust tip'); cylZ(B, 0.033, 0.085, 'blackM', [s * 0.1, 0.31, -2.26], 18); });
+  tag(rbox(B, 1.16, 0.035, 0.08, 0.012, M.trim, [0, 0.745, 0.65]), 'Cowl panel');
+  bkLidGap(K, { half: P9_LH, z0: 0.68, zf: p9LidF, Y: p9LidY, rearGap: true });
+  bkLidGap(K, { half: P9_EH, z0: -1.4, zf: p9EngF, Y: p9EngY, rearGap: true });
+  // cabin: carbon buckets, harness bar / half cage behind the seats
+  bkInterior(K, { seats: [[0.33, 0.28, -0.32, 0.44], [-0.33, 0.28, -0.32, 0.44]], dash: [0.66, 0.4, 1.5], wheel: [0.33, 0.73, 0.08], console: [0.4, 0.7, 0.24, 0.02], wheelTilt: 0.55 });
+  const cage = M.rsCage || (M.rsCage = std({ color: 0xc8a11c, metalness: 0.4, roughness: 0.45 }));
+  tag(tube(B, [[0.56, 0.58, -0.8], [0.56, 0.97, -0.78], [0.41, 1.065, -0.76], [-0.41, 1.065, -0.76], [-0.56, 0.97, -0.78], [-0.56, 0.58, -0.8]], 0.021, cage, 40, 10), 'Roll cage hoop');
+  [1, -1].forEach(s => tag(cylAlong(B, 0.017, 0.017, [s * 0.46, 1.03, -0.77], [s * 0.48, 0.7, -1.3], cage, 10), 'Roll cage back stay'));
+  tag(cylAlong(B, 0.017, 0.017, [0.55, 0.92, -0.79], [-0.55, 0.92, -0.79], cage, 10), 'Harness bar');
+  bkChassis(K, { wellX: 0.79, wells: [[1.2, 0.35, 0.41, 0.32], [-1.15, 0.367, 0.425, 0.38]], rocker: [-0.8, 0.84], floorY: 0.2, floor: [-0.8, 0.62], floorW: 0.56, tunnel: [-0.72, 0.62], tunnelH: 0.2,
+    railX: 0.46, railY: 0.28, railF: [0.7, 1.9], railR: [-2.05, -1.38], diff: false, rack: true, rackDz: -0.16, axles: [1.2, -1.15], wheelY: [0.35, 0.367], tank: [0, 0.36, 0.86, 0.76, 0.13, 0.24], shockM: 'yellow',
+    walls: [[1.16, 0.24, 0.03, [0, 0.78, -1.33], 'Engine bay bulkhead'], [1.1, 0.03, 0.56, [0, 0.66, -1.04], 'Rear shelf'], [1.1, 0.4, 0.03, [0, 0.47, -0.76], 'Rear seat delete panel'],
+      [0.03, 0.32, 0.72, [0.6, 0.71, -1.72], 'Engine bay side wall'], [0.03, 0.32, 0.72, [-0.6, 0.71, -1.72], 'Engine bay side wall'], [1.16, 0.18, 0.03, [0, 0.62, -2.1], 'Rear panel'],
+      [1.1, 0.34, 0.03, [0, 0.56, 0.68], 'Front bulkhead'], [1.0, 0.02, 0.6, [0, 0.42, 1.0], 'Front compartment floor', M.interior], [0.03, 0.28, 1.12, [0.56, 0.56, 1.3], 'Radiator duct side'], [0.03, 0.28, 1.12, [-0.56, 0.56, 1.3], 'Radiator duct side']],
+    exhaust: [[[0.3, 0.24, -1.96], [0.29, 0.27, -2.0], [0.22, 0.33, -2.03]], [[-0.3, 0.24, -1.96], [-0.29, 0.27, -2.0], [-0.22, 0.33, -2.03]], [[0.1, 0.33, -2.12], [0.1, 0.31, -2.18], [0.1, 0.31, -2.23]], [[-0.1, 0.33, -2.12], [-0.1, 0.31, -2.18], [-0.1, 0.31, -2.23]]], exR: 0.028, exM: M.rsTi,
+    mufflers: [[[0, 0.37, -2.07], 0.86, 0.13, 0.12]] });
+  contactShadow(1.92, 4.55, -0.03);
+}
+function partsRSBody() {
+  bkLid('frunk', 'Front lid (radiator vents)', { half: P9_LH - 0.008, z0: 0.68, zf: x => p9LidF(x) - 0.008, Y: p9LidY, ang: 1.15, bay: false,
+    extra(g, at) { // two big outlets for the central radiator + a carbon centre spine
+      const vm = M.rsVent; [1, -1].forEach(s => { for (let i = 0; i < 6; i++) { const p = at(s * 0.2, 1.32 + i * 0.05, 0.003); rbox(g, 0.26, 0.008, 0.03, 0.004, vm, p, [0.18, 0, 0]); } const c = at(s * 0.2, 1.445, 0.001); rbox(g, 0.3, 0.004, 0.34, 0.012, 'blackM', c, [0.12, 0, 0]); });
+      const sp = at(0, 1.4, 0.004); rbox(g, 0.05, 0.012, 0.6, 0.005, M.carbonBody, sp, [0.1, 0, 0]); } });
+  bkLid('hood', 'Engine lid & rear wing', { half: P9_EH - 0.008, z0: -1.4, zf: x => p9EngF(x) + 0.008, Y: p9EngY, ang: 0.95, pad: true,
+    extra(g, at) { // intake grille, and the swan-neck wing hung from its top surface
+      const vm = M.rsVent, CF = M.carbonBody; for (let i = 0; i < 6; i++) { const p = at(0, -1.5 - i * 0.045, 0.004); rbox(g, 0.6, 0.008, 0.022, 0.004, vm, p, [0.12, 0, 0]); }
+      const wy = 0.36, wz = -1.93; // wing height above the lid surface, chord centre
+      [1, -1].forEach(s => { const base = at(s * 0.26, -1.78, 0.0), top = at(s * 0.26, wz + 0.02, wy - 0.01);
+        tube(g, [base, [base[0], base[1] + 0.16, base[2] - 0.02], [base[0], top[1] - 0.04, top[2] + 0.08], [top[0], top[1] + 0.02, top[2] + 0.02], [top[0], top[1] + 0.012, top[2] - 0.04]], 0.012, CF, 24, 8); rbox(g, 0.008, 0.06, 0.16, 0.004, CF, [base[0], base[1] + 0.07, base[2] - 0.01]); });
+      const w0 = at(0, wz, wy); rbox(g, 1.5, 0.022, 0.3, 0.01, CF, w0, [0.08, 0, 0]); rbox(g, 1.5, 0.012, 0.1, 0.005, CF, [w0[0], w0[1] + 0.045, w0[2] - 0.16], [-0.3, 0, 0]); // main plane + upper flap
+      [1, -1].forEach(s => { rbox(g, 0.01, 0.1, 0.3, 0.03, CF, [s * 0.755, w0[1] + 0.012, w0[2] - 0.04]); rbox(g, 0.008, 0.05, 0.16, 0.012, CF, [s * 0.755, w0[1] + 0.07, w0[2] - 0.12]); });
+      const e = at(0, -2.055, 0.012); rbox(g, 0.98, 0.02, 0.06, 0.008, CF, e, [0.12, 0, 0]); rbox(g, 0.5, 0.012, 0.01, 0.004, 'tail', [e[0], e[1] - 0.004, e[2] - 0.034]); } });
+}
+// ----- engine -----
+const RSK = { ...P9K,
+  blockName: 'Crankcase (aluminum, dry sump)', vcM: 'castAlu', coilM: 'blackP', coilLabel: 'red', sump: { y: -0.16, z: 0.02 }, sumpL: 0.32, sumpW: 0.26,
+  vcReq: b => b.cyls.map(c => 'coil_' + c), headReq: b => ['intake_base', 'fuelrail'],
+  coverName: 'Timing chain case cover', coverReq: ['waterpump', 'alternator', 'ac_comp', 'tensioner', 'cmp', 'thermostat'],
+  flex: { name: 'Flywheel (single-mass)', flywheel: true, r: 0.13, bolts: 8, req: ['dual_clutch'] },
+  starterP: [0.17, -0.05, -0.32], drainP: [0.05, -0.171, 0.08],
+};
+function buildFixedRS(E, C) {
+  const tag = (o, n) => { o.userData.fixed = n; return o; };
+  buildBlock(E, RSK, tag);
+  [1, -1].forEach(s => { tag(rbox(E, 0.07, 0.05, 0.08, 0.01, 'blackM', [s * 0.17, -0.1, 0.2]), 'Engine mount (active)'); cyl(E, 0.028, 0.028, 0.05, 'rubber', [s * 0.17, -0.14, 0.2]); });
+  // dry sump: scavenge/pressure pump stack on the side of the crankcase, flat pan
+  tag(cylAlong(E, 0.035, 0.035, [-0.12, -0.12, 0.2], [-0.12, -0.12, -0.05], 'castAlu', 18), 'Dry-sump oil pump stack'); [0.15, 0.08, 0.01].forEach(z => cylZ(E, 0.04, 0.008, 'castAlu', [-0.12, -0.12, z], 18));
+  tag(cylAlong(E, 0.024, 0.024, [-0.08, -0.12, -0.12], [-0.08, -0.15, -0.12], 'castAlu', 16), 'Oil filter housing');
+}
+function definePartsRS() {
+  partsRSBody(); rsMats();
+  kitBattery({ p: [0.3, 0.52, 0.86], size: [0.22, 0.17, 0.15], bay: 'frunk', cableDir: [0.06, -0.05, 0] });
+  kitFuses({ p: [-0.36, 0.48, 0.86], bay: 'frunk', ecu: 'DME' });
+  kitECU({ p: [-0.04, 0.48, 0.92], name: 'DME engine computer', bay: 'frunk' });
+  kitMaster({ p: [0.36, 0.6, 0.74], bay: 'frunk' });
+  defineEngineInternals(RSK); dzValveCovers(RSK); dzPlugs(RSK); dzExhaust(RSK); dzFront(RSK); dzBottom(RSK); dzSensors(RSK);
+  // intake: carbon plenum on top, six individual throttle bodies on short runners into the heads
+  const HW = EI.headW / 2, port = (b, z) => BP(b, -HW - 0.006, EI.y0 + 0.029, z), PY = 0.25, PZ0 = -0.2, PZ1 = 0.15, itbAt = (b, z) => [b.ax[0] * 0.105, PY - 0.012, z * 0.9];
+  const run = (b, z) => { const p = port(b, z); return [p, [p[0] - b.ax[0] * 0.02, p[1] + 0.05, z], [b.ax[0] * 0.14, PY - 0.01, z * 0.92], itbAt(b, z)]; };
+  part('intake_base', { n: 'Intake runners (both banks)', sku: 'intake_base', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, tool: 'ratchet', req: ['throttle_body'], dir: [0, 1, 0],
+    bolts: Object.keys(EI.cyl).map(c => { const b = bankOf(+c), p = port(b, ENG.cz[c]); return [p[0] + b.ax[0] * 0.03, p[1] + 0.01, p[2] + 0.02, 0, 1, 0, 0.8]; }),
+    build(g) { Object.keys(EI.cyl).forEach(c => { const b = bankOf(+c), z = ENG.cz[c], p = port(b, z); tube(g, run(b, z), 0.022, 'castAlu', 18, 10); box(g, 0.05, 0.012, 0.05, 'castAlu', p); }); mergeMeshes(g); } });
+  part('throttle_body', { n: 'Individual throttle bodies (six, linked)', sku: 'throttle_body', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['plenum'], dir: [0, 1, 0],
+    bolts: EI.banks.flatMap(b => [0.1, -0.1].map(z => { const p = itbAt(b, z); return [p[0], p[1] + 0.03, z, 0, 1, 0, 0.6]; })),
+    build(g) {
+      Object.keys(EI.cyl).forEach(c => { const b = bankOf(+c), z = ENG.cz[c], p = itbAt(b, z); cylX(g, 0.026, 0.05, 'alu', p, 20); cylX(g, 0.019, 0.052, M.bore || (M.bore = std({ color: 0x141414, roughness: 0.7, side: THREE.DoubleSide })), p, 16); box(g, 0.002, 0.034, 0.034, 'steel', p, [0, 0, 0.5]); });
+      EI.banks.forEach(b => { const a = itbAt(b, 0.17), e = itbAt(b, -0.17); cylAlong(g, 0.005, 0.005, [a[0], a[1] + 0.03, a[2]], [e[0], e[1] + 0.03, e[2]], 'steel', 8); rbox(g, 0.03, 0.035, 0.04, 0.006, 'blackP', [e[0], e[1] + 0.035, e[2] - 0.03]); }); // linkage shaft + actuator per bank
+      mergeMeshes(g);
+    } });
+  part('plenum', { n: 'Carbon intake plenum', sku: 'plenum', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['intake_tube', 'pcv', 'harness'], dir: [0, 1, 0],
+    bolts: [-0.12, 0.0, 0.1].flatMap(z => [-1, 1].map(s => [s * 0.08, PY + 0.06, z, 0, 1, 0, 0.75])),
+    build(g) { const m = M.carbon; rbox(g, 0.2, 0.06, PZ1 - PZ0, 0.028, m, [0, PY + 0.03, (PZ0 + PZ1) / 2]); EI.banks.forEach(b => rbox(g, 0.06, 0.04, PZ1 - PZ0 - 0.02, 0.014, m, [b.ax[0] * 0.08, PY + 0.005, (PZ0 + PZ1) / 2])); cylZ(g, 0.045, 0.05, m, [0, PY + 0.03, PZ0 - 0.02], 22); rbox(g, 0.1, 0.012, 0.16, 0.006, 'red', [0, PY + 0.062, 0.0]); mergeMeshes(g); } });
+  // direct injection: cam-driven high-pressure pump, rails along the heads, injectors straight into the combustion chambers
+  const railP = b => BP(b, -HW - 0.024, EI.y0 + 0.002, 0);
+  part('hp_pump', { n: 'High-pressure fuel pump (cam-driven)', sku: 'hp_pump', sys: 'Fuel & air', par: 'E', p: [0.15, 0.2, -0.27], q: [0, 0.3, -1], bay: true, tool: 'ratchet', dir: [0, 0.3, -1], steth: 'fp',
+    bolts: [[0.03, 0.01, 0.0, 0, 1, 0, 0.7], [-0.03, 0.01, 0.0, 0, 1, 0, 0.7]],
+    build(g) { cyl(g, 0.03, 0.034, 0.06, 'alu', [0, 0.03, 0], null, 20); box(g, 0.09, 0.012, 0.04, 'castAlu', [0, 0.004, 0]); rbox(g, 0.026, 0.024, 0.03, 0.004, 'blackP', [0.03, 0.05, 0.02]); } });
+  part('fuelrail', { n: 'High-pressure fuel rails', sku: 'fuelrail', sys: 'Fuel & air', par: 'E', p: [0, 0, 0], bay: true, req: ['intake_base'], dir: [0, 1, 0],
+    bolts: EI.banks.flatMap(b => [0.12, -0.12].map(z => { const p = railP(b); return [p[0], p[1] + 0.012, z, b.ax[0], b.ax[1], 0, 0.7]; })),
+    build(g) { EI.banks.forEach(b => { const p = railP(b); cylZ(g, 0.009, 0.44, 'steel', [p[0], p[1], -0.01], 12); tube(g, [[p[0], p[1], -0.23], [p[0] * 0.6, p[1] + 0.03, -0.26], [0.15, 0.2, -0.27]], 0.0045, 'steel', 20, 6); }); } });
+  Object.keys(EI.cyl).map(Number).forEach(c => { const b = bankOf(c), p = BP(b, -HW - 0.006, EI.y0 - 0.006, ENG.cz[c]), d = V(-b.n[0] * 0.7 + b.ax[0] * 0.7, -b.n[1] * 0.7 + b.ax[1] * 0.7, 0).normalize();
+    part('injector_' + c, { n: `Direct fuel injector #${c}`, sku: 'injector', sys: 'Fuel & air', par: 'head_' + b.key, p, q: [d.x, d.y, 0], bay: true, tool: 'hand', req: ['fuelrail'], dir: [d.x, d.y, 0], meter: 'injector', steth: 'injector', cyl: c,
+      build(g) { cyl(g, 0.007, 0.007, 0.034, 'darkP', [0, 0.012, 0], null, 14); cyl(g, 0.005, 0.004, 0.014, 'steel', [0, -0.01, 0], null, 10); rbox(g, 0.012, 0.012, 0.012, 0.003, 'blackP', [0, 0.03, 0.01]); } }); });
+  // dry-sump oil tank with its filler cap (no dipstick: the level shows on the dash)
+  part('oilcap', { n: 'Oil filler cap (dry-sump tank)', sys: 'Engine', par: 'C', p: [-0.44, 0.8, -1.88], bay: true, tool: 'hand', swing: { p: [0.04, 0.03, 0], r: [0, 0, 0.6] }, openLabel: ['Closed', 'Open'],
+    build(g) { cyl(g, 0.03, 0.03, 0.024, 'yellow', [0, 0, 0], null, 20); box(g, 0.05, 0.009, 0.01, 'yellow', [0, 0.015, 0]); } });
+  defineTransPDK({ name: 'PDK 7-speed dual-clutch transaxle', len: 0.64, w: 0.25, h: 0.22, req: ['starter'], axleZ: rsW([0, 0, 0])[2] - (-1.15) });
+  const RP = [0, 0.5, 1.6], RT = -1.0, up = radPort(RP, RT, -0.34, 0.15), lo = radPort(RP, RT, 0.34, -0.15);
+  kitRadiator({ p: RP, tilt: RT, w: 0.74, h: 0.36, fanP: [0, 0.55, 1.5], bay: 'frunk', ports: [[-0.34, 0.15, 0.018], [0.34, -0.15, 0.02]] });
+  kitHoses({ bay: false, lowerLift: true, upperLift: true,
+    upper: [[0.02, 0.32, -1.9], [0.02, 0.2, -1.82], [-0.17, 0.16, -1.5], [-0.17, 0.15, -0.6], [-0.17, 0.15, 0.6], [-0.25, 0.22, 1.3], [up[0], up[1] - 0.02, up[2] - 0.12], up],
+    lower: [[lo[0], lo[1] - 0.01, lo[2] + 0.08], [0.32, 0.25, 1.55], [0.2, 0.15, 1.0], [0.2, 0.15, -1.0], [0.18, 0.17, -1.7], [0.18, 0.22, -1.97], [0.18, 0.45, -2.0], [0.18, 0.56, -1.97]] });
+  kitDegas({ p: [-0.44, 0.73, -1.55], bay: true, name: 'Coolant expansion tank' });
+  kitAir({ p: [0.42, 0.72, -1.62], size: [0.22, 0.12, 0.3], bay: true, lidM: M.carbon, maf: { p: [0.26, 0.72, -1.44], q: [1, 0, 0.3] }, outlet: [[0.32, 0.72, -1.5], [0.3, 0.72, -1.46]],
+    tube: [[0.22, 0.72, -1.43], [0.1, 0.72, -1.4], [0.02, 0.71, -1.39], rsW([0, PY + 0.03, PZ0 - 0.03])] });
+  o2Kit('o2_b1s1', 'Upstream O2 sensor (bank 1)', 'o2_up', rsW([0.3, -0.17, 0.06]), [0, 1, 0]);
+  o2Kit('o2_b2s1', 'Upstream O2 sensor (bank 2)', 'o2_up', rsW([-0.3, -0.17, 0.06]), [0, 1, 0]);
+  kitCats([{ b: 1, p: [-0.3, 0.24, -1.86], len: 0.18, s2: [[-0.3, 0.29, -1.99], [0, 1, 0]] }, { b: 2, p: [0.3, 0.24, -1.86], len: 0.18, s2: [[0.3, 0.29, -1.99], [0, 1, 0]] }]);
+  kitWheels({ xF: 0.78, xR: 0.785, zF: 1.2, zR: -1.15, f: { r: 0.35, rim: 0.254, w: 0.275, rot: 0.205 }, b: { r: 0.367, rim: 0.267, w: 0.335, rot: 0.19 }, lug: 0, spokes: 10, twist: 0.05, rimM: 'darkRim', caliperM: 'yellow', calW: 0.09 });
+}
+function buildExtrasRS(C, E) {
+  const t = (o, n) => { o.userData.fixed = n; return o; };
+  t(box(C, 0.25, 0.012, 0.18, 'blackM', [0.3, 0.428, 0.86]), 'Battery tray (lightweight battery)');
+  t(cyl(C, 0.07, 0.07, 0.24, 'castAlu', [-0.44, 0.67, -1.88], null, 24), 'Dry-sump oil tank'); t(cyl(C, 0.072, 0.072, 0.012, 'steel', [-0.44, 0.78, -1.88], null, 24), 'Dry-sump oil tank');
+  t(tube(C, [[-0.44, 0.56, -1.88], [-0.4, 0.4, -1.86], [-0.24, 0.3, -1.8], [-0.12, 0.3, -1.72]], 0.012, 'blackP', 20, 8), 'Oil feed line'); t(tube(C, [[-0.38, 0.72, -1.82], [-0.3, 0.7, -1.76], [-0.2, 0.5, -1.7], [-0.1, 0.33, -1.66]], 0.01, 'blackP', 20, 8), 'Oil return line');
+  t(rbox(C, 0.86, 0.04, 0.05, 0.012, 'blackM', [0, 0.31, -2.0]), 'Engine carrier');
+}
+VEH.gt3rs = {
+  id: 'gt3rs', auto: true, priceK: 1.6, short: '911 GT3 RS', name: '911 GT3 RS (992) 4.0L', title: '2024 911 GT3 RS', scan: '2024 911 GT3 RS 4.0L', manual: '2024 911 GT3 RS – 4.0L naturally aspirated flat-six (dry sump, individual throttle bodies, 9,000 rpm), 7-speed PDK dual-clutch transaxle, rear-wheel drive, rear-axle steering',
+  cyl: 6, ign: 'cop', drySump: true, eng: () => ENG_RS, build: { body: buildBodyRS, fixed: buildFixedRS, parts: definePartsRS, extras: buildExtrasRS }, dtc: COP_DTC, mafMul: 1.45,
+  psi: 30, hoodName: 'engine lid', hoodBtn: 'engine lid', frunkName: 'front lid', labor: 1.6, deposit: 15000, seize: 19000, padTop: 0.14, oilFill: 'oilcap', oilFillTxt: 'the yellow filler cap on the dry-sump oil tank (engine bay, passenger side – open it first)',
+  tips: [[0.1, 0.31, -2.3], [-0.1, 0.31, -2.3]], steam: [0, 0.75, 1.45], prop: null, jumpBox: [0.3, 0.78, 0.95], charger: [0.42, 0.78, 1.0],
+  xr: ['plenum', 'valvecover_r', 'valvecover_l', 'airbox_lid', 'throttle_body', 'hood', 'frunk', 'intake_tube', 'intake_base', 'oilpan', 'timing_cover', 'trans', 'gearbox_cover', 'dct_pan', 'degas'],
+  views: h => ({ bay: [[0.02, 2.05 + h, -3.05], [0, 0.6 + h, -1.68]], front: [[0.0, 1.55 + h, 3.2], [0, 0.48 + h, 1.25]], left: [[1.85, 1.25 + h, -2.2], [0.25, 0.5 + h, -1.65]], right: [[-1.85, 1.25 + h, -2.2], [-0.25, 0.5 + h, -1.65]], under: [[1.1, Math.max(0.3, h - 0.75), -2.7], [0, h + 0.25, -1.4]], whlf: [[2.0, 0.74 + h, 2.05], [0.78, 0.35 + h, 1.2]], all: [[4.5, 2.3, 4.9], [0, 0.55 + h * 0.6, 0]] }),
+  jobs: ['drained', 'alternator', 'squeal', 'bearing', 'misfire', 'overheat', 'cold', 'lean', 'nostart', 'starter', 'oil', 'brakes', 'tire', 'o2', 'cat', 'cmp', 'ect', 'loose', 'headgasket', 'timing', 'knock', 'shifting', 'slipping', 'combo'],
+  paints: () => [['Signal green', 0x5fb52a], ['Guards red', 0xb8141a], ['Shark blue', 0x1b6ac9], ['Arctic white', 0xeeeeea], ['GT silver', 0xa9adb2], ['Deep black', 0x121315], ['Racing yellow', 0xf2c400], ['Gentian blue', 0x1e2f6e]],
+  customer: () => `${pick(FIRST)} ${pick(LAST)} (track-day regular)`, vin: () => 'WP0AF2A9' + ri(0, 9) + 'RS2' + String(ri(10000, 99999)), odo: () => (ri(2, 19) * 1000 + ri(0, 999)).toLocaleString() + ' mi',
+  woSpec: '275/35ZR20 · 335/30ZR21 · centre-lock wheels (one nut each) · oil 0W-40, dry sump – filler on the oil tank, no dipstick · coil-on-plug · 9,000 rpm · PDK · ceramic brakes',
+  spec: [['Charging voltage', '13.8–14.7 V at idle'], ['Ignition coil (each)', 'Primary 0.4–0.8 Ω · OL = open'], ['Direct injector', 'Low-ohm DI injector – compare all six on the meter'], ['Compression', '165–205 psi, all cylinders within 10%'], ['Tire pressure', '30 psi front · 30 psi rear (cold, road)'], ['Oil', '0W-40, dry sump – fill at the oil tank with the engine warm'], ['Redline', '9,000 rpm'], ['Firing order', '1-6-2-4-3-5 · cylinders 1–3 passenger bank, 4–6 driver bank']],
+  howto: '<tr><td>Where is everything?</td><td>Engine at the <b>back</b> under the engine lid (the rear wing lifts with it): intake, throttle bodies, coolant tank and the dry-sump oil tank. The <b>radiator</b> sits in the middle of the nose under the <b>front lid</b> (that is where the vents on the lid come from), with the battery, fuses and the DME computer.</td></tr><tr><td>Throttle bodies</td><td>No single throttle: six individual throttle bodies, one per cylinder, sit under the carbon plenum. Plenum off first.</td></tr><tr><td>Centre-lock wheels</td><td>One big nut per wheel instead of five lug nuts.</td></tr><tr><td>PDK</td><td>Dual-clutch transaxle ahead of the engine. Oil pan and mechatronic unit come off underneath with the gearbox in place; the clutch module needs the gearbox lowered on the jack.</td></tr><tr><td>Rear-axle steering</td><td>The rear wheels steer a little: opposite the fronts when parking, with them at speed.</td></tr>',
+  tips2: '<li><b>Flat-six</b>: the plugs and coils point sideways toward the rear wheels – raise the lift and work from underneath. Swap coils between cylinders to see if a misfire follows the coil.</li>',
+  snd: { a: 72, b: 205, unev: 0.03 }, comp: [165, 205], battCCA: 560,
+  complaints: { misfire: ['Check engine light is flashing and it stumbles above 6,000. It was perfect at the last track day.'], shifting: ['Gearbox fault on the dash and it\'s stuck in 3rd. Won\'t shift up.'], slipping: ['Revs flare when I get on it hard out of slow corners. Smells hot after a session.'], overheat: ['Coolant temperature spiked on the track and the low coolant warning came on. Sweet smell from the front.'], brakes: ['Brake pedal goes a bit longer after a track day and there\'s a scraping sound from the front.'] },
+};
+
 // ---------- catalog, items, game state ----------
 const SK = {
   battery: { n: 'Battery 12V 590 CCA', cat: 'Electrical', $: 169, core: 18, d: 'Group 96R, maintenance-free. Ships fully charged.' },
@@ -4721,6 +5337,9 @@ function airOK() { const im = has('plenum') ? 'plenum' : 'intake_base'; return (
 const distIgn = () => VS.ign === 'dist';
 
 const packIgn = () => VS.ign === 'pack';
+// wasted-spark pairs from ENG.coilPair: [{ L, cyls, dtc }] in letter order (A → P0351, B → P0352 …)
+function packPairs() { const o = {}; Object.keys(ENG.coilPair || {}).forEach(c => (o[ENG.coilPair[c]] = o[ENG.coilPair[c]] || []).push(+c)); return Object.keys(o).sort().map(L => ({ L, cyls: o[L].sort((a, b) => a - b), dtc: 'P035' + ('ABCDEFGH'.indexOf(L) + 1) })); }
+const packDTC = L => 'P035' + ('ABCDEFGH'.indexOf(L) + 1);
 const sparkDead = () => !okp('fuse_ign') || (packIgn() && (!inst('coilpack') || fault('coilpack', 'dead'))) || (distIgn() && (!inst('ign_coil') || fault('ign_coil', 'dead') || !inst('dist') || fault('dist', 'pickup') || !inst('dist_cap') || !inst('rotor') || fault('rotor', 'burnt')
   || (has('points') && (!inst('points') || fault('points', 'burnt'))) || (has('ign_module') && (!inst('ign_module') || fault('ign_module', 'dead')))));
 function carbMis() { if (!isCarb()) return 0; let m = 0; if (fault('carb', 'dirty')) m = 0.22; if (fault('carb', 'choke')) m = Math.max(m, G.temp > 150 ? 0.24 : 0.05); if (fault('pcv', 'cracked') || (has('pcv') && !inst('pcv'))) m = Math.max(m, 0.14); if (fault('fuelpump_mech', 'weak')) m = Math.max(m, S.road ? 0.5 : 0.08); return m; }
@@ -4746,7 +5365,7 @@ function startCheck() {
   if (has('ckp') && (!inst('ckp') || fault('ckp', 'dead'))) return { ok: false, why: 'ckp' };
   if (!airOK()) return { ok: false, why: 'air' };
   let firing = 0; for (let c = 1; c <= VS.cyl; c++) firing += cylMis(c) < 0.95 ? 1 : 0;
-  if (firing < Math.ceil(VS.cyl * 0.6)) return { ok: false, why: 'mis' };
+  if (firing < (VS.cyl <= 4 ? 2 : Math.ceil(VS.cyl * 0.6))) return { ok: false, why: 'mis' }; // a four will still stumble to life on two cylinders (one dead wasted-spark coil)
   const cmpBad = has('cmp') && (!inst('cmp') || fault('cmp', 'intermittent')), chokeBad = fault('carb', 'choke') && G.temp > 150, dirty = fault('carb', 'dirty');
   return { ok: true, delay: 0.85 + (cmpBad ? 2.4 : 0) + (G.temp < 100 ? 0.25 : 0) + (isCarb() ? 0.5 : 0) + (chokeBad ? 2.6 : 0) + (dirty ? 1.0 : 0) + (fault('points', 'pitted') ? 1.4 : 0) };
 }
@@ -4754,7 +5373,7 @@ function crankCodes() {
   if (!pcmAlive()) return;
   if (has('fuse_fp') && !isCarb() && !good('fuse_fp')) setDTC('P0230');
   if (has('ckp') && S.crankT > 1.2 && (!inst('ckp') || fault('ckp', 'dead'))) setDTC('P0335');
-  if (packIgn()) { const coil = itm('coilpack'); if (coil) { if (coil.fault === 'dead') ['P0351', 'P0352', 'P0353'].forEach(setDTC); else if (coil.fault && coil.fault.startsWith('pair')) setDTC({ pairA: 'P0351', pairB: 'P0352', pairC: 'P0353' }[coil.fault]); } }
+  if (packIgn()) { const coil = itm('coilpack'); if (coil) { if (coil.fault === 'dead') packPairs().forEach(p => setDTC(p.dtc)); else if (coil.fault && coil.fault.startsWith('pair')) setDTC(packDTC(coil.fault.slice(4))); } }
   else for (let c = 1; c <= VS.cyl; c++) if (fault('coil_' + c, 'dead')) setDTC('P035' + c);
   for (let c = 1; c <= VS.cyl; c++) if (fault('injector_' + c, 'open')) setDTC('P020' + c);
   if (has('cmp') && S.crankT > 1.6 && (!inst('cmp') || fault('cmp', 'intermittent'))) setDTC('P0340');
@@ -4860,7 +5479,7 @@ function simUpdate(dt) {
     if (isCarb()) leak = 0;
     const tgtTrim = leak * 100 + Math.sin(simClock * 1.7) * 2.5;
     S.stft = lerp(S.stft, clamp(tgtTrim - S.ltft, -25, 25), dt * 1.5); S.ltft = lerp(S.ltft, clamp(leak * 100 * 0.7, -25, 25), dt * 0.15);
-    if (S.stft + S.ltft > 13) { S.leanT += dt; if (S.leanT > 7) { setDTC('P0171'); setDTC('P0174'); } } else S.leanT = Math.max(0, S.leanT - dt);
+    if (S.stft + S.ltft > 13) { S.leanT += dt; if (S.leanT > 7) { setDTC('P0171'); if (EI.banks.length > 1) setDTC('P0174'); } } else S.leanT = Math.max(0, S.leanT - dt);
     // O2 heaters, cats
     for (const id in O2CODE) if (has(id) && (!inst(id) || fault(id, 'heater')) && S.runT > 8) setDTC(O2CODE[id]);
     if (G.temp > 160) S.catT += dt * (S.road ? 4 : 1);
@@ -5049,7 +5668,7 @@ const TPL = {
       if (k === 'wire') { G.slots['plugwire_' + c].item.fault = 'open'; return [P('plugwire_' + c, `Cylinder ${c} misfire repaired`)]; }
       if (k === 'inj_open') { G.slots['injector_' + c].item.fault = 'open'; G.dtcs['P020' + c] = { at: 'running' }; return [P('injector_' + c, `Cylinder ${c} misfire repaired`)]; }
       if (k === 'inj_clog') { G.slots['injector_' + c].item.fault = 'clogged'; G.slots['injector_' + c].item.cond = 20; return [P('injector_' + c, `Cylinder ${c} misfire repaired`)]; }
-      const pair = ENG.coilPair[c], cyls = Object.keys(ENG.coilPair).filter(k => ENG.coilPair[k] === pair); G.slots.coilpack.item.fault = 'pair' + pair; G.dtcs = {}; cyls.forEach(x => G.dtcs['P030' + x] = { at: 'running' }); G.dtcs.P0300 = { at: 'running' }; G.dtcs[{ A: 'P0351', B: 'P0352', C: 'P0353' }[pair]] = { at: 'running' };
+      const pair = ENG.coilPair[c], cyls = Object.keys(ENG.coilPair).filter(k => ENG.coilPair[k] === pair); G.slots.coilpack.item.fault = 'pair' + pair; G.dtcs = {}; cyls.forEach(x => G.dtcs['P030' + x] = { at: 'running' }); G.dtcs.P0300 = { at: 'running' }; G.dtcs[packDTC(pair)] = { at: 'running' };
       return [P('coilpack', `Misfire on cylinders ${cyls.join(' & ')} repaired`)];
     } },
   overheat: { tier: 2, title: 'Overheating', labor: 170,
@@ -5070,7 +5689,7 @@ const TPL = {
     setup() { G.slots.thermostat.item.fault = 'stuck_open'; G.dtcs = { P0128: { at: 'running' } }; G.temp = 75; return [P('thermostat', 'Engine reaches operating temperature'), { type: 'fluid', f: 'coolant', min: 85, desc: 'Coolant full' }]; } },
   lean: { tier: 2, title: 'Check engine light, hesitation', labor: 130,
     complaint: ['Check engine light is on. Car hesitates when I accelerate and idles kind of weird.', 'Gas mileage dropped and the check engine light is on.'],
-    setup() { const k = pick(['maf', 'tube', 'pcv'].filter(x => (x !== 'maf' || has('maf')) && (x !== 'tube' || has('intake_tube')))); G.dtcs = { P0171: { at: 'running' }, P0174: { at: 'running' } };
+    setup() { const k = pick(['maf', 'tube', 'pcv'].filter(x => (x !== 'maf' || has('maf')) && (x !== 'tube' || has('intake_tube')))); G.dtcs = { P0171: { at: 'running' } }; if (EI.banks.length > 1) G.dtcs.P0174 = { at: 'running' };
       if (k === 'maf') { G.slots.maf.item.fault = 'dirty'; G.slots.maf.item.cond = 30; return [P('maf', 'Lean condition repaired')]; }
       if (k === 'tube') { G.slots.intake_tube.item.fault = 'cracked'; G.slots.intake_tube.item.cond = 15; return [P('intake_tube', 'Vacuum leak repaired')]; }
       G.slots.pcv.item.fault = 'cracked'; G.slots.pcv.item.cond = 10; return [P('pcv', 'Vacuum leak repaired')]; } },
@@ -5085,7 +5704,7 @@ const TPL = {
       if (k === 'ign') { G.slots.fuse_ign.item.fault = 'blown'; G.dtcs = {}; return [P('fuse_ign', 'Engine starts and runs')]; }
       if (k === 'fp') { G.slots.fuse_fp.item.fault = 'blown'; G.dtcs = { P0230: { at: 'cranking' } }; return [P('fuse_fp', 'Engine starts and runs')]; }
       if (k === 'ckp') { G.slots.ckp.item.fault = 'dead'; G.slots.ckp.item.cond = 5; G.dtcs = { P0335: { at: 'cranking' } }; return [P('ckp', 'Engine starts and runs')]; }
-      if (k === 'coil') { G.slots.coilpack.item.fault = 'dead'; G.dtcs = { P0351: { at: 'cranking' }, P0352: { at: 'cranking' }, P0353: { at: 'cranking' } }; return [P('coilpack', 'Engine starts and runs')]; }
+      if (k === 'coil') { G.slots.coilpack.item.fault = 'dead'; G.dtcs = {}; packPairs().forEach(q => G.dtcs[q.dtc] = { at: 'cranking' }); return [P('coilpack', 'Engine starts and runs')]; }
       G.slots.fuse_pcm.item.fault = 'blown'; return [P('fuse_pcm', 'Engine starts and runs')]; } },
   starter: { tier: 2, title: 'One click, no crank', labor: 150,
     complaint: ['I turn the key and hear one click. Dash lights are bright and the radio works.', 'Sometimes it starts, now it just clicks once. Battery tested good at the parts store.'],
@@ -5500,7 +6119,7 @@ function meterRead(it, id) {
     case 'alternator': if (!onCar) return { v: '--', u: '', m: 'An alternator has to spin to make power – test it on the car with the engine running.' }; return G.engine === 'running' ? { v: S.sysV.toFixed(2), u: 'V DC', m: S.sysV > 13.6 ? 'B+ terminal: alternator is charging.' : 'B+ terminal is at battery voltage – the alternator is NOT charging. Check its fuse, the belt and its connector.' } : { v: battRestV().toFixed(2), u: 'V DC', m: 'B+ terminal shows battery voltage. Start the engine to test output.' };
     case 'fuse': return { ...ohm(f === 'blown' ? 'OL' : 0.1), m: f === 'blown' ? 'Open circuit – the fuse is blown.' : 'Continuity OK.' };
     case 'plugwire': return { ...ohm(f === 'open' ? 'OL' : 5800 + seed * 3500), m: f === 'open' ? 'Open circuit – the wire is broken inside.' : 'Within spec (under 12 kΩ).' };
-    case 'coilpack': { const p = x => f === 'dead' || f === 'pair' + x ? 'OL' : (6.6 + hash(x + it.uid) * 0.8).toFixed(1) + ' kΩ'; return { v: f === 'dead' ? 'OL' : '0.6', u: 'Ω pri', m: `Secondary: towers 1–5 ${p('A')}, 2–6 ${p('B')}, 3–4 ${p('C')}. Spec 6–8 kΩ.` }; }
+    case 'coilpack': { const p = x => f === 'dead' || f === 'pair' + x ? 'OL' : (6.6 + hash(x + it.uid) * 0.8).toFixed(1) + ' kΩ'; return { v: f === 'dead' ? 'OL' : '0.6', u: 'Ω pri', m: `Secondary: ${packPairs().map(q => `towers ${q.cyls.join('–')} ${p(q.L)}`).join(', ')}. Spec ${VS.packSpec || '6–8 kΩ'}.` }; }
     case 'injector': return { ...ohm(f === 'open' ? 'OL' : 13.2 + seed * 1.6), m: f === 'open' ? 'Open coil – this injector cannot fire.' : 'Coil resistance OK (spec 12–16 Ω). A clogged injector still measures normal.' };
     case 'ect': { const t = onCar ? G.temp : 72; return { ...ohm(f === 'open' ? 'OL' : ectOhms(t)), m: f === 'open' ? 'Open circuit – the PCM sees −40°F.' : `Reading matches about ${Math.round(t)}°F. Sensor OK.` }; }
     case 'o2_up': case 'o2_down': return { ...ohm(f === 'heater' ? 'OL' : 5.3 + seed * 0.8), m: f === 'heater' ? 'Heater circuit is open – sensor heater failed.' : 'Heater resistance OK (4–8 Ω).' };
@@ -5714,7 +6333,7 @@ function hintTest(id) {
     battery: 'Multimeter on the battery: 12.6 V is full, under 12.2 V is discharged. The Charger also load-tests it and reports its health.',
     alternator: 'Start the engine (use the Jump box if the battery is flat) and meter the alternator or battery: about 14 V means it\'s charging, 12.5 V or less means it isn\'t.',
     coil: `Multimeter on the ${hName(id)}: the primary should read 0.5–0.8 Ω. OL = open winding, no spark.`, ign_coil: `Multimeter on the ${hName(id)}: OL on the primary = dead coil.`,
-    coilpack: 'Multimeter on the coil pack: compare the three secondary pairs – an OL pair kills two cylinders.',
+    coilpack: 'Multimeter on the coil pack: compare each secondary tower pair – an OL pair kills both of its cylinders.',
     plugwire: `Multimeter on the ${hName(id)}: under 12–25 kΩ is fine, OL means the wire is broken inside.`,
     injector: `Multimeter on the ${hName(id)}: 12–16 Ω is normal, OL = open coil. With the engine running, the Stethoscope tells you if it's clicking.`,
     spark_plug: `Remove the ${hName(id)} and look at it with the Flashlight – check the electrode and deposits. Then run a Compression test in that hole.`,
@@ -5749,7 +6368,7 @@ const HINT_LOOK = {
   misfire: () => `${hScan()} ${obdOf() === 'obd2' ? 'P0301–P0308 name the misfiring cylinder (P0300 = random). ' : ''}A single dead cylinder usually comes down to ${hIgnParts()}.${VS.ign === 'dist' ? ' A cracked distributor cap misfires two cylinders that fire one after another.' : ''}`,
   overheat: () => 'Overheating: check the coolant level first, then work through the cooling system – fan (and its fuse), water pump, radiator, hoses and thermostat.',
   cold: () => 'The engine never gets up to temperature and the heater blows lukewarm. Something lets coolant flow to the radiator all the time.',
-  lean: () => `${hScan()} Lean codes on both banks (P0171/P0174) mean extra air is getting in after the airflow sensor, or the engine isn't getting enough fuel. Follow the intake path from the air box to the engine.`,
+  lean: () => `${hScan()} ${EI.banks.length > 1 ? 'Lean codes on both banks (P0171/P0174) mean' : 'A lean code (P0171) means'} extra air is getting in after the airflow sensor, or the engine isn't getting enough fuel. Follow the intake path from the air box to the engine.`,
   nostart: () => `It cranks but won't fire, so it's missing spark, fuel or the signal that tells the computer the engine is turning. ${hScan()}`,
   starter: () => 'The battery is good, but turning the key gives one click or nothing. Look at the starter circuit.',
   oil: () => 'It\'s an oil service: old oil out, new filter on, fresh oil in.',
@@ -5765,8 +6384,8 @@ const HINT_LOOK = {
   headgasket: () => `Losing coolant, white smoke and overheating together point at a head gasket. ${obdOf() === 'obd2' ? 'Misfire codes on two neighbouring cylinders back it up.' : ''}`,
   timing: () => `A rattle for a few seconds after a cold start, ${obdOf() === 'obd2' ? 'with P0016/P0018 (cam and crank out of step), ' : ''}means the timing drive is slack: chain, tensioner or guides.`,
   knock: () => `A deep knock from the bottom of the engine that speeds up with the revs, ${obdOf() === 'obd2' ? 'with low oil pressure (P0521), ' : ''}is a worn rod bearing.`,
-  shifting: () => (has('selector') ? 'This car has a manual gearbox. Grinding and jumping out of gear point at the shift forks and synchros inside it.' : `${hScan()} Harsh or missing shifts on an automatic: check the fluid first, then the shift solenoids in the valve body.`),
-  slipping: () => (has('clutch') && has('selector') ? 'The revs rise but the car doesn\'t speed up, and there\'s a burning smell. On a manual, that\'s the clutch.' : 'The revs flare on the upshifts and there\'s a burnt smell. The clutch packs inside the automatic are worn – look at the fluid first.'),
+  shifting: () => (has('selector') ? 'This car has a manual gearbox. Grinding and jumping out of gear point at the shift forks and synchros inside it.' : has('mechatronic') ? `${hScan()} A dual-clutch gearbox that drops into limp mode and won't go past 3rd: its computer and shift solenoids (the mechatronic unit) sit in the bottom of the case under the oil pan. Measure the solenoids.` : `${hScan()} Harsh or missing shifts on an automatic: check the fluid first, then the shift solenoids in the valve body.`),
+  slipping: () => (has('clutch') && has('selector') ? 'The revs rise but the car doesn\'t speed up, and there\'s a burning smell. On a manual, that\'s the clutch.' : has('dual_clutch') ? 'The revs flare under power and there\'s a hot smell. On a dual-clutch gearbox the clutch module itself is slipping – it sits in the bellhousing between the engine and the gearbox.' : 'The revs flare on the upshifts and there\'s a burnt smell. The clutch packs inside the automatic are worn – look at the fluid first.'),
   lifter: () => 'A tick that follows the revs, plus a misfire on one cylinder, usually means a lifter has collapsed in the valvetrain.',
   tbelt: () => 'This one is a maintenance job, not a breakdown. The timing belt and its tensioner are due by mileage, so replace both.',
   carb: () => 'There\'s no computer and no codes. It stalls once warm and stumbles: the carburetor\'s idle circuit is gummed up.',
@@ -6153,14 +6772,23 @@ function showReport(r) {
    <div class="acts"><button class="btn pri" data-open="board">Next customer</button></div></div>`);
 }
 function teardownHelp() {
-  const v6 = VS.id === 'mustang', tr = has('trans') ? 'Raise the lift, remove the driveshaft, starter and both catalytic converters, loosen the 8 bellhousing bolts, then Hands on the transmission lowers it onto the jack. Then: torque converter (slides out the front) → front pump → clutch drums → planetary gearsets. Pan → filter → valve body come off from underneath with the transmission in place.'
+  const v6 = VS.id === 'mustang', tr = has('trans') && has('dual_clutch') ? 'Dual-clutch transaxle: raise the lift; the oil pan and mechatronic unit come off the bottom of the case in place. To reach the clutch: starter off, loosen the bellhousing bolts, Hands on the transaxle lowers it onto the jack, then the dual-clutch module → flywheel.'
+    : has('trans') && has('clutch') ? 'Manual gearbox: raise the lift, remove the driveshaft, starter and anything in the way (catalytic converters), loosen the bellhousing bolts, then Hands on the gearbox lowers it onto the jack. Then: clutch → flywheel. Top cover → selector forks → gear cluster come off the lowered gearbox.'
+    : has('trans') ? 'Raise the lift, remove the driveshaft, starter and both catalytic converters, loosen the 8 bellhousing bolts, then Hands on the transmission lowers it onto the jack. Then: torque converter (slides out the front) → front pump → clutch drums → planetary gearsets. Pan → filter → valve body come off from underneath with the transmission in place.'
     : has('selector') ? 'Rear transaxle: sump plate and rear cover → paddle-shift actuator → selector barrel & forks → gear cluster (all from underneath, lift raised). Clutch: propshaft and starter off → bellhousing → multi-plate clutch → flywheel.'
     : 'Transaxle: oil pan → mechatronic unit → rear cover → gear shafts (from underneath, lift raised). Clutch: access cover under the bellhousing → dual-clutch module → flywheel.';
+  const ohv = EI.vt === 'ohv', belt = ENG.tdrive === 'belt', pack = VS.ign === 'pack', dist = VS.ign === 'dist', many = EI.banks.length > 1, dry = !!VS.drySump;
+  const ign = pack ? 'plug wires → coil pack' : dist ? 'distributor cap & plug wires' : 'coils';
+  const top = v6 ? 'Plenum → fuel rail → harness → lower intake (injectors and thermostat come with it) → plug wires → valve cover → cam bearing caps → camshaft → rocker arms. Spark plugs stay in the head.'
+    : ohv ? `${ign[0].toUpperCase() + ign.slice(1)} → throttle body → fuel rails → intake manifold → harness → valve cover${many ? 's' : ''} → rocker arms → pushrods. The lifters come out of the valley once the intake is off; the camshaft lives in the block and slides out the front after the timing set.`
+    : `${ign[0].toUpperCase() + ign.slice(1)} → intake (plenum, runners${PD.injector_1 && /^head/.test(PD.injector_1.par || '') ? '' : ', injectors'}) → fuel rails → harness → cam cover${many ? 's' : ''} → cam bearing caps → camshafts → finger followers. Spark plugs${PD.injector_1 && /^head/.test(PD.injector_1.par || '') ? ' and the direct injectors' : ''} stay in the head.`;
+  const tim = belt ? `Accessory belt → crank pulley → water pump → tensioner → ${has('ckp') ? 'crank sensor → ' : ''}timing belt covers → belt tensioner → timing belt. <b>Line up the timing marks</b> on the crank and cam sprockets before the new belt goes on.`
+    : `Belt → crank balancer → water pump → belt tensioner & idler → ${v6 ? 'crank sensor' : 'crank & cam sensors, thermostat'} → front timing cover → chain tensioner → timing chain${ohv ? ' & cam sprocket' : ` & sprockets${many ? ' (one per bank)' : ''}`}.`;
   return `<h3>Engine &amp; transmission teardown</h3><table>
-  <tr><td>Top end</td><td>Drain the coolant. ${v6 ? 'Plenum → fuel rail → harness → lower intake (injectors and thermostat come with it) → plug wires → valve cover' : 'Coils → intake manifold → fuel rails → harness → cam cover'} → cam bearing caps → camshaft${v6 ? '' : 's'} → ${v6 ? 'rocker arms' : 'finger followers'}. Spark plugs ${v6 ? '' : 'and injectors '}stay in the head.</td></tr>
-  <tr><td>Timing drive</td><td>Belt → crank balancer → water pump → belt tensioner & idler → ${v6 ? 'crank sensor' : 'crank & cam sensors, thermostat'} → front timing cover → chain tensioner → timing chain & sprockets (one per bank).</td></tr>
-  <tr><td>Cylinder head</td><td>With the chain, exhaust manifold and intake off: loosen the head bolts (ratchet only), lift the head, then the head gasket. <b>Always fit a new head gasket</b> – a used one is crushed and will leak.</td></tr>
-  <tr><td>Bottom end</td><td>Raise the lift, drain the oil, then oil pan (the drain plug comes with it) → ${v6 ? 'oil pickup & windage tray → oil pump' : 'scavenge pickups & windage tray'} → rod caps → pistons come out the top of the bore (heads off) → main caps → crankshaft (flexplate/flywheel and both chains off first).</td></tr>
+  <tr><td>Top end</td><td>Drain the coolant. ${top}</td></tr>
+  <tr><td>Timing drive</td><td>${tim}</td></tr>
+  <tr><td>Cylinder head</td><td>With the ${belt ? 'belt' : 'chain'}, exhaust manifold and intake off: loosen the head bolts (ratchet only), lift the head, then the head gasket. <b>Always fit a new head gasket</b> – a used one is crushed and will leak.</td></tr>
+  <tr><td>Bottom end</td><td>Raise the lift, drain the oil, then oil pan (the drain plug comes with it) → ${v6 ? 'oil pickup & windage tray → oil pump' : dry ? 'dry-sump scavenge pickups' : 'oil pickup & windage tray'} → rod caps → pistons come out the top of the bore (head${many ? 's' : ''} off) → main caps → crankshaft (flexplate/flywheel and the timing ${belt ? 'belt' : 'chain'} off first).</td></tr>
   <tr><td>Transmission</td><td>${tr}</td></tr>
   <tr><td>Torque specs</td><td>Head bolts 3 steps in sequence (ratchet) · main caps & rod caps ratchet only · cam caps ratchet only · pans and covers impact OK.</td></tr>
   <tr><td>Won't crank / won't fire</td><td>Starter whirs, nothing turns = flexplate or crank out. Clunk and stops = a rod or main cap is off. Spins fast with no compression = head, gasket or piston out. Compression test reads 0 = something open.</td></tr></table>`;
@@ -6261,6 +6889,9 @@ const DRV = {
   mustang2: { wf: 0.57, hcg: 0.52, mu: 0.82, cda: 0.78, hp: 139, kg: 1400, red: 4800, gears: 4, top: 110, eye: [0.34, 1.14, -0.3] },
   f150: { wf: 0.57, hcg: 0.75, mu: 0.85, cda: 1.15, hp: 145, kg: 1950, red: 4500, gears: 4, top: 100, eye: [0.42, 1.55, -0.15] },
   previa: { wf: 0.5, hcg: 0.68, mu: 0.85, cda: 1.0, hp: 138, kg: 1750, red: 6000, gears: 4, top: 110, eye: [0.42, 1.45, 0.82] },
+  miata: { wf: 0.52, hcg: 0.44, mu: 0.92, cda: 0.66, hp: 133, kg: 1070, red: 7000, gears: 5, top: 122, eye: [0.3, 1.0, -0.33] },
+  firebird: { tc: true, wf: 0.56, hcg: 0.48, mu: 1.0, cda: 0.62, hp: 325, kg: 1620, red: 6000, gears: 6, top: 160, eye: [0.38, 1.04, -0.48] },
+  gt3rs: { tc: true, rws: true, cla: 2.2, dfF: 0.4, wf: 0.39, hcg: 0.42, mu: 1.35, cda: 0.86, hp: 518, kg: 1450, red: 9000, gears: 7, top: 184, eye: [0.33, 1.0, -0.3] },
   p911: { tc: true, wf: 0.39, hcg: 0.46, mu: 1.1, cda: 0.66, hp: 325, kg: 1500, red: 7300, gears: 6, top: 175, awd: true, eye: [0.33, 1.02, -0.32] },
 };
 const D = { on: false, built: false, keys: {}, tch: {}, force: null, cam: 0 };
@@ -6497,6 +7128,8 @@ function driveStep(h, up, dn, st, hb) {
   const tgt = D.stIn * D.lock + pull, rate = Math.abs(tgt) < Math.abs(D.steer) ? 2.4 : 1.4;
   D.steer += clamp(tgt - D.steer, -rate * h, rate * h);
   const dlt = D.steer, cd = Math.cos(dlt), sd = Math.sin(dlt);
+  // rear-axle steering: rear wheels turn against the fronts at parking speeds (tighter turns), with them at speed (stability)
+  const dr = P.rws ? dlt * lerp(-0.12, 0.07, clamp((sp - 8) / 12, 0, 1)) : 0; D.rsteer = dr;
   // gearbox (shifts itself; faults limit or upset it)
   const n = P.ratios.length; let maxG = n;
   if (fault('valve_body', 'solenoid') || fault('valve_body', 'stuck')) maxG = 2;
@@ -6527,7 +7160,8 @@ function driveStep(h, up, dn, st, hb) {
   if (run && !neutral && !P.manual && thr === 0 && brk === 0 && !hb && Math.abs(vx) < 1.6) Fd += 0.06 * Wt; // automatic creep
   const dir = D.rev ? -1 : 1;
   // axle loads: weight shifts back under power, forward under braking
-  const Fzf = Math.max(0.15 * Wt, Wt * P.b / P.L - m * D.axS * P.hcg / P.L), Fzr = Math.max(0.15 * Wt, Wt * P.a / P.L + m * D.axS * P.hcg / P.L);
+  const df = 0.6 * (P.cla || 0) * vx * vx; // aerodynamic downforce grows with the square of speed
+  const Fzf = Math.max(0.15 * Wt, Wt * P.b / P.L - m * D.axS * P.hcg / P.L) + df * (P.dfF ?? 0.42), Fzr = Math.max(0.15 * Wt, Wt * P.a / P.L + m * D.axS * P.hcg / P.L) + df * (1 - (P.dfF ?? 0.42));
   const muF = P.mu * Fzf, muR = P.mu * Fzr;
   const worn = ['fl', 'fr'].some(k => (itm('pads_' + k) || { cond: 100 }).cond < 10), bTot = brk * Wt * 0.98 * Math.min(1.1, P.mu) * (worn ? 0.7 : 1);
   const locked = hb && sp > 0.6, fSh = P.awd ? 0.35 : 0;
@@ -6548,7 +7182,7 @@ function driveStep(h, up, dn, st, hb) {
     if (Math.abs(drv) > 0.97 * muR) { spinning = true; fx = Math.sign(drv) * 0.85 * muR; D.spin = Math.min(spinMax, D.spin + (Math.abs(drv) - 0.97 * muR) / (m * 0.06) * h); }
     else D.spin = Math.max(0, Math.min(spinMax, D.spin - 14 * h));
     fx = clamp(fx, -0.97 * muR, 0.97 * muR);
-    ar = Math.atan2(vyr, Math.max(Math.abs(vx), 0.5));
+    ar = Math.atan2(vyr - vx * Math.sin(dr), Math.max(Math.abs(vx), 0.5));
     Fxr = fx; Fyr = -muR * tireY(ar, P.Br) * Math.sqrt(Math.max(0, 1 - (fx / muR) ** 2)) * (spinning ? 0.6 : 1); D.FyrL = Fyr;
   }
   // air drag, rolling resistance, engine braking
@@ -6557,8 +7191,8 @@ function driveStep(h, up, dn, st, hb) {
   let nvx = vx + (Fx / m + vy * r) * h, nvy = vy + (Fy / m - vx * r) * h, nr = r + Mz / P.Iz * h;
   if (vx !== 0 && Math.sign(nvx) !== Math.sign(vx) && !(Fd > 0 && Math.sign(nvx) === dir)) nvx = 0; // brakes stop, they don't reverse
   // below walking pace tire slip angles mean nothing: blend into the no-slip (kinematic) model
-  const kb = clamp((sp - 1.5) / 3, 0, 1), rk = nvx * Math.tan(dlt) / P.L;
-  nvy = lerp(rk * P.b, nvy, kb); nr = lerp(rk, nr, kb);
+  const kb = clamp((sp - 1.5) / 3, 0, 1), rk = nvx * (Math.tan(dlt) - Math.tan(dr)) / P.L;
+  nvy = lerp(rk * P.b + nvx * Math.tan(dr), nvy, kb); nr = lerp(rk, nr, kb);
   if (Math.abs(nvx) < 0.04 && Fd === 0) nvx = 0;
   if (sp < 0.4 && (brk > 0.1 || hb) && Fd === 0) { nvx = 0; nvy = 0; nr = 0; }
   D.axS = lerp(D.axS, clamp(Fx / m, -12, 12), Math.min(1, h * 7)); D.ayS = lerp(D.ayS || 0, clamp(Fy / m, -14, 14), Math.min(1, h * 7));
@@ -6620,7 +7254,7 @@ function driveUpdate(dt) {
   if (CAR.ao && D.aoHome) { const p = D.aoHome.p; CAR.ao.position.set(D.x + Math.sin(D.yaw) * p.z, p.y, D.z + Math.cos(D.yaw) * p.z); CAR.ao.rotation.set(D.aoHome.r.x, 0, D.yaw); }
   // wheels: spin, front steer
   const qs = new THREE.Quaternion(), qy = new THREE.Quaternion(), ax = V(1, 0, 0), ay3 = V(0, 1, 0);
-  for (const kk in D.corner) { const s = kk.endsWith('l') ? 1 : -1, fr = kk[0] === 'f'; qy.setFromAxisAngle(ay3, fr ? D.steer : 0);
+  for (const kk in D.corner) { const s = kk.endsWith('l') ? 1 : -1, fr = kk[0] === 'f'; qy.setFromAxisAngle(ay3, fr ? D.steer : (D.rsteer || 0));
     D.corner[kk].forEach(c => { const r = c.r; if (r.busy) return; r.g.quaternion.copy(qy).multiply(r.home.q); if (c.spin) { qs.setFromAxisAngle(ax, s * (fr ? D.wAng : D.wAngR)); r.g.quaternion.multiply(qs); } }); }
   skidMarks();
   driveDiag(dt, mph);
