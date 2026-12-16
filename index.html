@@ -342,6 +342,12 @@ body.driving #top,body.driving #wo,body.driving #side,body.driving #toolbar,body
 #drv .dhelp{display:none}
 @media (pointer:coarse){#drv .dctl,#drv .dctlshow{display:none!important}}
 @media (max-height:620px){#drv .dctl{transform:translateY(-50%) scale(.85);transform-origin:right center}}
+#drv .dcrash{position:absolute;top:26%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;opacity:0;pointer-events:none}
+#drv .dcrash b{font:800 64px/1 'Barlow Condensed',sans-serif;letter-spacing:.06em;color:#ff4a3a;text-shadow:0 4px 0 #5a0d07,0 10px 30px #000a}
+#drv .dcrash span{font:800 40px/1.1 'Barlow Condensed',sans-serif;color:#fff;background:#c62a1e;border-radius:10px;padding:2px 14px;margin-top:6px;box-shadow:0 8px 24px #000a}
+#drv .dcrash.go{animation:dcr 1.6s ease-out}
+@keyframes dcr{0%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-62%) scale(1)}}
+#drv .dcrn{position:absolute;top:120px;left:50%;transform:translateX(-50%);background:rgba(90,16,12,.88);border:1px solid #c62a1e;color:#ffd2cc;border-radius:8px;padding:4px 12px;font:700 14px Barlow,sans-serif}
 #drvFade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:90;transition:opacity .35s}#drvFade.show{opacity:1}
 .rnotes{list-style:none;padding:0;margin:8px 0 4px}.rnotes li{padding:6px 10px;margin:0 0 6px;border-left:4px solid #9ba3ab;background:#22262a;border-radius:0 7px 7px 0;color:#dfe3e7;font-size:14px}
 .rnotes li.ok{border-color:var(--grn)}.rnotes li.warn{border-color:#ffd84d}.rnotes li.bad{border-color:var(--red)}
@@ -6203,7 +6209,7 @@ function openHelp() {
   <tr><td>Ignition panel</td><td><kbd>K</kbd> or the key in the toolbar equips / puts it away · drag its top bar to move it · double-click the bar to reset</td></tr>
   <tr><td>Lift / hood / X-ray</td><td><kbd>L</kbd> · <kbd>H</kbd> · <kbd>X</kbd></td></tr>
   <tr><td>Windows</td><td><kbd>O</kbd> work order · <kbd>J</kbd> job board · <kbd>P</kbd> parts store · <kbd>M</kbd> manual · <kbd>I</kbd> inventory</td></tr>
-  <tr><td>Road test</td><td>Engine running, lift down, lids shut → <b>Road test</b>. Drive it: <kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake (hold to reverse) · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> handbrake (locks the rear wheels – slide it round) · <kbd>C</kbd> camera · <kbd>H</kbd> show/hide the controls panel · <kbd>R</kbd> restart a stalled engine · <kbd>Esc</kbd> end. Park it back on the lift to finish.</td></tr>
+  <tr><td>Road test</td><td>Engine running, lift down, lids shut → <b>Road test</b>. Drive it: <kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake (hold to reverse) · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> handbrake (locks the rear wheels – slide it round) · <kbd>C</kbd> camera · <kbd>H</kbd> show/hide the controls panel · <kbd>T</kbd> driving assists (traction &amp; stability control) on/off · <kbd>R</kbd> restart a stalled engine · <kbd>Esc</kbd> end. Park it back on the lift to finish.</td></tr>
   <tr><td>Stuck on a job?</td><td><kbd>G</kbd> or the <b>💡 Hint</b> button on the work order: where to look (free), how to test it, then the answer with a step-by-step checklist</td></tr>
   <tr><td>Cancel</td><td><kbd>Esc</kbd> puts down the held part / closes windows</td></tr></table></div>`);
 }
@@ -6246,16 +6252,16 @@ const TUT = (() => {
 // ---------- interactive road test: drive out of the bay, down the street, turn around and park it back on the lift ----------
 // Per-car drivetrain data: power, weight, redline, gear count, top speed, layout, driver eye point (car space)
 const DRV = {
-  mustang: { hp: 305, kg: 1610, red: 7000, gears: 6, top: 150, eye: [0.45, 1.22, -0.3] },
-  gt3: { hp: 520, kg: 1300, red: 7600, gears: 6, top: 170, eye: [0.35, 1.0, -0.32] },
-  zr1: { hp: 1064, kg: 1720, red: 8000, gears: 8, top: 215, eye: [0.34, 1.0, -0.06] },
-  camaro: { hp: 455, kg: 1700, red: 6500, gears: 10, top: 165, eye: [0.37, 1.16, -0.38] },
-  c4: { hp: 245, kg: 1500, red: 5300, gears: 4, top: 150, eye: [0.33, 1.02, -0.35] },
-  nova: { hp: 300, kg: 1520, red: 5500, gears: 3, top: 125, eye: [0.4, 1.2, -0.25] },
-  mustang2: { hp: 139, kg: 1400, red: 4800, gears: 4, top: 110, eye: [0.34, 1.14, -0.3] },
-  f150: { hp: 145, kg: 1950, red: 4500, gears: 4, top: 100, eye: [0.42, 1.55, -0.15] },
-  previa: { hp: 138, kg: 1750, red: 6000, gears: 4, top: 110, eye: [0.42, 1.45, 0.82] },
-  p911: { hp: 325, kg: 1500, red: 7300, gears: 6, top: 175, awd: true, eye: [0.33, 1.02, -0.32] },
+  mustang: { tc: true, wf: 0.55, hcg: 0.52, mu: 1.0, cda: 0.72, hp: 305, kg: 1610, red: 7000, gears: 6, top: 150, eye: [0.45, 1.22, -0.3] },
+  gt3: { tc: true, wf: 0.5, hcg: 0.42, mu: 1.3, cda: 0.8, hp: 520, kg: 1300, red: 7600, gears: 6, top: 170, eye: [0.35, 1.0, -0.32] },
+  zr1: { tc: true, wf: 0.4, hcg: 0.44, mu: 1.2, cda: 0.72, hp: 1064, kg: 1720, red: 8000, gears: 8, top: 215, eye: [0.34, 1.0, -0.06] },
+  camaro: { tc: true, wf: 0.52, hcg: 0.5, mu: 1.05, cda: 0.72, hp: 455, kg: 1700, red: 6500, gears: 10, top: 165, eye: [0.37, 1.16, -0.38] },
+  c4: { wf: 0.51, hcg: 0.46, mu: 0.95, cda: 0.64, hp: 245, kg: 1500, red: 5300, gears: 4, top: 150, eye: [0.33, 1.02, -0.35] },
+  nova: { wf: 0.56, hcg: 0.55, mu: 0.82, cda: 0.8, hp: 300, kg: 1520, red: 5500, gears: 3, top: 125, eye: [0.4, 1.2, -0.25] },
+  mustang2: { wf: 0.57, hcg: 0.52, mu: 0.82, cda: 0.78, hp: 139, kg: 1400, red: 4800, gears: 4, top: 110, eye: [0.34, 1.14, -0.3] },
+  f150: { wf: 0.57, hcg: 0.75, mu: 0.85, cda: 1.15, hp: 145, kg: 1950, red: 4500, gears: 4, top: 100, eye: [0.42, 1.55, -0.15] },
+  previa: { wf: 0.5, hcg: 0.68, mu: 0.85, cda: 1.0, hp: 138, kg: 1750, red: 6000, gears: 4, top: 110, eye: [0.42, 1.45, 0.82] },
+  p911: { tc: true, wf: 0.39, hcg: 0.46, mu: 1.1, cda: 0.66, hp: 325, kg: 1500, red: 7300, gears: 6, top: 175, awd: true, eye: [0.33, 1.02, -0.32] },
 };
 const D = { on: false, built: false, keys: {}, tch: {}, force: null, cam: 0 };
 const ROAD = { z0: 19, z1: 27, mid: 23, len: 248, cul: 265, culR: 19 };
@@ -6311,7 +6317,7 @@ function buildStreet() {
   const bld = (x0, x1, zf, depth, h, side) => { const w = x1 - x0, m = pick(facM); const geo = uvs(new THREE.BoxGeometry(w, h, depth), 1, 1); const u = geo.attributes.uv;
     for (let f = 0; f < 6; f++) { const sx = f < 2 ? depth / 4 : w / 4, sy = f === 2 || f === 3 ? depth / 4 : h / 3.4; for (let i = f * 4; i < f * 4 + 4; i++) u.setXY(i, u.getX(i) * sx, u.getY(i) * sy); }
     const o = mk(geo, [m, m, roofM, roofM, m, m], [(x0 + x1) / 2, h / 2, zf + side * depth / 2], null, g); o.receiveShadow = true;
-    D.obst.push({ x0, x1, z0: side > 0 ? zf : zf - depth, z1: side > 0 ? zf + depth : zf });
+    D.obst.push({ x0, x1, z0: side > 0 ? zf : zf - depth, z1: side > 0 ? zf + depth : zf, n: 'a building' });
     if (side < 0 && Math.random() < 0.6) box(g, Math.min(w - 2, 8), 0.9, 0.12, std({ color: pick([0x1f4f8f, 0x8f1f2a, 0x2a6b3a, 0x222222]), roughness: 0.6 }), [(x0 + x1) / 2, Math.min(h - 0.8, 3.4), zf + 0.07]);
     if (side > 0 && Math.random() < 0.6) box(g, Math.min(w - 2, 8), 0.9, 0.12, std({ color: pick([0x1f4f8f, 0x8f1f2a, 0x2a6b3a, 0x222222]), roughness: 0.6 }), [(x0 + x1) / 2, Math.min(h - 0.8, 3.4), zf - 0.07]);
   };
@@ -6331,11 +6337,11 @@ function buildStreet() {
   im(new THREE.CylinderGeometry(0.07, 0.1, 7, 8), poleM, lights, (q, p) => { q.position.set(p[0], 3.5, p[1]); });
   im(new THREE.BoxGeometry(0.12, 0.1, 2.2), poleM, lights, (q, p) => { q.position.set(p[0], 6.9, p[1] + p[2] * 1.05); });
   im(new THREE.BoxGeometry(0.4, 0.12, 0.6), std({ color: 0xf3eedf, emissive: 0xfff2cc, emissiveIntensity: 0.4 }), lights, (q, p) => { q.position.set(p[0], 6.82, p[1] + p[2] * 2.0); });
-  trees.forEach(([x, z]) => D.obst.push({ c: [x, z], r: 0.32 })); lights.forEach(([x, z]) => D.obst.push({ c: [x, z], r: 0.16 }));
-  [-1, 1].forEach(s => D.obst.push({ c: [s * ROAD.cul, ROAD.mid], r: 5.1 }));
+  trees.forEach(([x, z]) => D.obst.push({ c: [x, z], r: 0.32, n: 'a tree' })); lights.forEach(([x, z]) => D.obst.push({ c: [x, z], r: 0.16, n: 'a light pole' }));
+  [-1, 1].forEach(s => D.obst.push({ c: [s * ROAD.cul, ROAD.mid], r: 5.1, n: 'the traffic island' }));
   // two customer cars waiting on the apron
   const parked = (x, z, col) => { const pg = new THREE.Group(); pg.position.set(x, 0, z); g.add(pg); const pm = std({ color: col, roughness: 0.35, metalness: 0.5 }); rbox(pg, 1.78, 0.62, 4.5, 0.18, pm, [0, 0.58, 0]); rbox(pg, 1.5, 0.5, 2.3, 0.2, pm, [0, 1.08, -0.2]); rbox(pg, 1.44, 0.4, 2.22, 0.16, M.glass, [0, 1.1, -0.2]);
-    [[0.78, 1.4], [-0.78, 1.4], [0.78, -1.4], [-0.78, -1.4]].forEach(([wx, wz]) => cyl(pg, 0.32, 0.32, 0.24, 'rubber', [wx, 0.32, wz], [0, 0, PI / 2], 16)); D.obst.push({ x0: x - 0.92, x1: x + 0.92, z0: z - 2.3, z1: z + 2.3 }); };
+    [[0.78, 1.4], [-0.78, 1.4], [0.78, -1.4], [-0.78, -1.4]].forEach(([wx, wz]) => cyl(pg, 0.32, 0.32, 0.24, 'rubber', [wx, 0.32, wz], [0, 0, PI / 2], 16)); D.obst.push({ x0: x - 0.92, x1: x + 0.92, z0: z - 2.3, z1: z + 2.3, n: 'a customer\'s parked car' }); };
   parked(-9.0, 12.9, 0x6b1a22); parked(11.5, 12.9, 0x23364f);
   // sky dome
   const sky = new THREE.SphereGeometry(700, 32, 16), col = [], pos = sky.attributes.position, top = new THREE.Color(0x4f86c6), hor = new THREE.Color(0xcfdde8);
@@ -6360,22 +6366,23 @@ function buildStreet() {
 }
 // shop interior obstacles (match buildGarage)
 function shopObstacles() {
-  return [{ x0: -1.59, x1: -1.31, z0: -0.19, z1: 0.09 }, { x0: 1.31, x1: 1.59, z0: -0.19, z1: 0.09 }, { x0: -3.37, x1: -3.03, z0: 2.14, z1: 3.06 },
-    { x0: -4.36, x1: -2.84, z0: -7.22, z1: -6.58 }, { x0: 1.98, x1: 4.62, z0: -7.56, z1: -6.74 }, { c: [-6.6, -6.7], r: 0.3 }, { c: [-5.9, -6.9], r: 0.3 }, { c: [6.4, -6.3], r: 0.36 }, { c: [7.6, -6.6], r: 0.3 }];
+  return [{ x0: -1.59, x1: -1.31, z0: -0.19, z1: 0.09, n: 'a lift post' }, { x0: 1.31, x1: 1.59, z0: -0.19, z1: 0.09, n: 'a lift post' }, { x0: -3.37, x1: -3.03, z0: 2.14, z1: 3.06, n: 'the floor jack' },
+    { x0: -4.36, x1: -2.84, z0: -7.22, z1: -6.58, n: 'the tool chest' }, { x0: 1.98, x1: 4.62, z0: -7.56, z1: -6.74, n: 'the workbench' }, { c: [-6.6, -6.7], r: 0.3, n: 'an oil drum' }, { c: [-5.9, -6.9], r: 0.3, n: 'an oil drum' }, { c: [6.4, -6.3], r: 0.36, n: 'the tire stack' }, { c: [7.6, -6.6], r: 0.3, n: 'the air compressor' }];
 }
 // is a ground point (x, z) somewhere a car can be?
-function driveFree(x, z) {
+function driveFree(x, z) { // null when the point is clear, otherwise a description of what's there
   const inShop = x > -9.45 && x < 9.45 && z > -7.55 && z < 10.0, door = x > -2.35 && x < 2.35 && z >= 9.9 && z < 10.45;
   const out = (x > -14 && x < 14 && z >= 10.3 && z < 19.2) || (x > -ROAD.len && x < ROAD.len && z > 10.4 && z < 29.4) || [-1, 1].some(s => Math.hypot(x - s * ROAD.cul, z - ROAD.mid) < ROAD.culR - 0.3);
-  if (!inShop && !door && !out) return false;
-  for (const o of D.obstAll) { if (o.c) { if (Math.hypot(x - o.c[0], z - o.c[1]) < o.r) return false; } else if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return false; }
-  return true;
+  if (!inShop && !door && !out) return Math.abs(x) < 9.9 && z < 10.35 ? 'the shop wall' : z > 28 ? 'a building' : Math.abs(x) > ROAD.len - 4 ? 'the cul-de-sac curb' : z < 11 ? 'a building' : 'the curb';
+  for (const o of D.obstAll) { if (o.c) { if (Math.hypot(x - o.c[0], z - o.c[1]) < o.r) return o.n || 'something'; } else if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return o.n || 'something'; }
+  return null;
 }
 function carHits(x, z, yaw) {
   const P = D.P, s = Math.sin(yaw), c = Math.cos(yaw), pts = [];
   for (const lz of [P.zf, (P.zf + P.zb) / 2, P.zb]) for (const lx of [-P.hw, P.hw]) pts.push([lx, lz]);
   pts.push([0, P.zf], [0, P.zb]);
-  return pts.some(([lx, lz]) => !driveFree(x + lx * c + lz * s, z - lx * s + lz * c));
+  for (const [lx, lz] of pts) { const w = driveFree(x + lx * c + lz * s, z - lx * s + lz * c); if (w) return w; }
+  return null;
 }
 // ----- start / stop -----
 function driveParams() {
@@ -6383,11 +6390,12 @@ function driveParams() {
   const bb = new THREE.Box3().setFromObject(CAR.bodyG || CAR.C);
   const gears = Math.min(v.gears, 8), r1 = gears <= 3 ? 2.5 : gears <= 4 ? 3.0 : 3.6, rt = gears <= 3 ? 1.0 : gears <= 4 ? 0.72 : 0.68;
   const ratios = Array.from({ length: gears }, (_, i) => r1 * Math.pow(rt / r1, i / Math.max(1, gears - 1)));
-  const vTop = v.top * 0.447, fd = v.red / 60 * 2 * PI * rw / (ratios[gears - 1] * vTop);
+  const rt0 = ratios[gears - 1], fdTop = v.red / 60 * 2 * PI * rw / (rt0 * v.top * 0.447 * 1.1), fd60 = (gears <= 3 ? 2300 : 1950) / 60 * 2 * PI * rw / (rt0 * 26.8), fd = Math.min(fdTop, fd60); // geared for a realistic cruise rpm, never short of top speed
   let best = 0; for (let x = 0.15; x <= 1; x += 0.01) best = Math.max(best, tShape(x) * x * v.red / 60 * 2 * PI);
   const manual = has('clutch') && has('selector');
+  const L = wf.p[2] - wr.p[2], b = v.wf * L, a = L - b, dyn = { L, a, b, zcg: wr.p[2] + b, Iz: v.kg * a * b * 1.05, Bf: 13, Br: 17 };
   return { ...v, rw, ratios, fd, rr: ratios[0] * 1.05, Tpk: v.hp * 745.7 / best, L: wf.p[2] - wr.p[2], zr: wr.p[2], zf: Math.min(bb.max.z, 2.6), zb: Math.max(bb.min.z, -2.6), hw: Math.min(0.95, Math.max(0.75, (bb.max.x - bb.min.x) / 2 - 0.05)),
-    idle: 750, manual, trac: v.awd ? 1.05 : 0.72, eye: v.eye };
+    idle: 750, manual, eye: v.eye, ...dyn, tc: !!v.tc || G.assists !== false };
 }
 function tShape(x) { return 0.55 + 0.45 * Math.sin(PI * Math.min(1, x * 1.05)); }
 function roadTest() {
@@ -6407,7 +6415,7 @@ function startDrive() {
   buildStreet(); closeModal(); hideDevice(); closeScanner && closeScanner();
   G.sel = null; G.held = null; selPaint && selPaint(); setHover && setHover(null);
   D.P = driveParams(); D.obstAll = [...shopObstacles(), ...D.obst]; D.skid.count = 0; D.skidN = 0;
-  Object.assign(D, { on: true, x: 0, z: 0, yaw: 0, v: 0, steer: 0, gear: 1, rev: false, revT: 0, shiftT: 0, popT: 0, inGearT: 0, wAng: 0, pitch: 0, roll: 0, bob: 0, bobV: 0, t: 0, maxMph: 0, dist: 0, bumps: 0, obj: 0, farX: 0, seen: {}, log: [], tm: {}, keys: {}, tch: {}, stopT: 0, brakeFrom: 0, stIn: 0, beta: 0, wAngR: 0, lock: 0.5, skidLast: {}, camYaw: 0, shake: 0, lastThr: 0, endT: 0 });
+  Object.assign(D, { on: true, x: 0, z: 0, yaw: 0, v: 0, steer: 0, gear: 1, rev: false, revT: 0, shiftT: 0, popT: 0, inGearT: 0, wAng: 0, pitch: 0, roll: 0, bob: 0, bobV: 0, t: 0, maxMph: 0, dist: 0, bumps: 0, obj: 0, farX: 0, seen: {}, log: [], tm: {}, keys: {}, tch: {}, stopT: 0, brakeFrom: 0, stIn: 0, beta: 0, wAngR: 0, lock: 0.5, skidLast: {}, vy: 0, r: 0, thrIn: 0, brkIn: 0, axS: 0, ayS: 0, spin: 0, crashes: 0, crashCost: 0, lastCrash: -9, aF: 0, aR: 0, locked: false, spinning: false, camYaw: 0, shake: 0, lastThr: 0, endT: 0 });
   D.corner = {}; ['fl', 'fr', 'rl', 'rr'].forEach(k => D.corner[k] = PARTS.filter(d => d.corner === k).map(d => ({ id: d.id, spin: /^wheel_|^rotor_/.test(d.id), r: OBJ[d.id] })).filter(c => c.r));
   D.aoHome = CAR.ao ? { p: CAR.ao.position.clone(), r: CAR.ao.rotation.clone() } : null;
   S.road = true; S.speed = 0; S.driveRpm = 800; G.key = 'on'; camTw = null;
@@ -6445,9 +6453,10 @@ function endDrive(how) {
 function showDriveReport(how) {
   const rows = D.log.map(l => `<li class="${l.c || ''}">${esc(l.m)}</li>`).join('');
   modalKind = 'road';
-  openModal('Road test notes', `<div class="hint"><p class="mut">${how === 'parked' ? 'Nice parking job.' : how === 'tow' ? 'The car had to be towed back.' : 'Road test ended.'} Top speed ${Math.round(D.maxMph)} mph · ${(D.dist / 1609).toFixed(2)} miles${D.bumps ? ` · ${D.bumps} bump${D.bumps > 1 ? 's' : ''} (the customer won't see them… hopefully)` : ''}.</p><ul class="rnotes">${rows}</ul><div class="row"><button class="btn pri" id="mX2">Back to work</button></div></div>`);
+  openModal('Road test notes', `<div class="hint"><p class="mut">${how === 'parked' ? 'Nice parking job.' : how === 'tow' ? 'The car had to be towed back.' : 'Road test ended.'} Top speed ${Math.round(D.maxMph)} mph · ${(D.dist / 1609).toFixed(2)} miles${D.crashes ? ` · <b style="color:#ff8a7a">${D.crashes} crash${D.crashes > 1 ? 'es' : ''} – $${D.crashCost} taken out of your cash for the body work</b>` : ' · no crashes'}.</p><ul class="rnotes">${rows}</ul><div class="row"><button class="btn pri" id="mX2">Back to work</button></div></div>`);
 }
 function dsay(m, c) {
+  if (/^Driving assists/.test(m)) D.log = D.log.filter(l => !/^Driving assists/.test(l.m));
   if (D.log.some(l => l.m === m)) return; D.log.push({ m, c }); const el = $('#dLog'); if (!el) return;
   const d = document.createElement('div'); d.className = 'dl ' + (c || ''); d.textContent = m; el.appendChild(d); while (el.children.length > 5) el.removeChild(el.firstChild);
   setTimeout(() => d.classList.add('old'), 9000); if (c === 'bad') AU.tick();
@@ -6467,72 +6476,122 @@ function powerFactor() {
   return pf;
 }
 // ----- physics -----
+// tire side-force curve (normalised): builds to a peak around 8–10° of slip, then eases off as the tire slides
+const tireY = (al, B) => Math.sin(1.3 * Math.atan(B * al));
 function driveStep(h, up, dn, st, hb) {
-  const P = D.P, run = G.engine === 'running';
+  const P = D.P, run = G.engine === 'running', g = 9.81, m = P.kg, Wt = m * g;
+  // hold the brake at a stop to select reverse, hold the gas to go back to drive
   if (Math.abs(D.v) < 0.4) {
     if (!D.rev && dn && !up && !D.inBay) { D.revT += h; if (D.revT > 0.6) { D.rev = true; D.revT = 0; D.gear = 1; } }
     else if (D.rev && up && !dn) { D.revT += h; if (D.revT > 0.25) { D.rev = false; D.revT = 0; } }
     else D.revT = 0;
   } else D.revT = 0;
-  const thr = D.rev ? dn : up, brk = D.rev ? up : dn;
-  // steering: the key input eases in, lock shrinks with speed, the wheel re-centres by itself, a soft tire only nudges
-  const av = Math.abs(D.v), sr = st === 0 ? 7 : 3;
-  D.stIn += clamp(st - D.stIn, -sr * h, sr * h);
-  const lt = lowTires(), dl = lt.L - lt.R, pull = Math.abs(dl) < 4 ? 0 : Math.sign(dl) * Math.min(0.016, (Math.abs(dl) - 4) * 0.0007) * clamp(av / 6, 0, 1);
-  D.lock = 0.5 / (1 + Math.pow(av / 11, 1.5)); const tgt = D.stIn * D.lock + pull, rate = Math.abs(tgt) < Math.abs(D.steer) ? 2.4 : 1.3;
+  // pedals move progressively (a keyboard is all-or-nothing)
+  const thrT = D.rev ? dn : up, brkT = D.rev ? up : dn;
+  D.thrIn += clamp(thrT - D.thrIn, -9 * h, 5 * h); D.brkIn += clamp(brkT - D.brkIn, -10 * h, 4.5 * h);
+  const thr = D.thrIn, brk = D.brkIn, vx = D.v, vy = D.vy, r = D.r, sp = Math.hypot(vx, vy);
+  // steering: input eases in, lock shrinks with speed so full input sits near the grip limit, wheel re-centres by itself
+  const sr = st === 0 ? 7 : 3; D.stIn += clamp(st - D.stIn, -sr * h, sr * h);
+  const lt = lowTires(), dl = lt.L - lt.R, pull = Math.abs(dl) < 4 ? 0 : Math.sign(dl) * Math.min(0.016, (Math.abs(dl) - 4) * 0.0007) * clamp(sp / 6, 0, 1);
+  D.lock = Math.min(0.55, (P.L + 0.0022 * vx * vx) * 8.8 * P.mu / Math.max(vx * vx, 0.01));
+  const tgt = D.stIn * D.lock + pull, rate = Math.abs(tgt) < Math.abs(D.steer) ? 2.4 : 1.4;
   D.steer += clamp(tgt - D.steer, -rate * h, rate * h);
-  // gearbox (automatic shifting for all; manuals shift themselves too, just slower)
+  const dlt = D.steer, cd = Math.cos(dlt), sd = Math.sin(dlt);
+  // gearbox (shifts itself; faults limit or upset it)
   const n = P.ratios.length; let maxG = n;
   if (fault('valve_body', 'solenoid') || fault('valve_body', 'stuck')) maxG = 2;
   if (fault('mechatronic', 'tcm') && D.t > 5) { maxG = Math.min(n, 3); if (!D.seen.limp) { D.seen.limp = 1; dsay('TRANSMISSION SERVICE flashes on the dash – it drops into limp mode.', 'bad'); } }
-  const ratio = D.rev ? P.rr : P.ratios[D.gear - 1], wRpm = g => Math.abs(D.v) / (2 * PI * P.rw) * 60 * (g ? P.ratios[g - 1] : ratio) * P.fd;
+  const ratio = D.rev ? P.rr : P.ratios[D.gear - 1], vw = Math.abs(vx) + D.spin, wRpm = gr => vw / (2 * PI * P.rw) * 60 * (gr ? P.ratios[gr - 1] : ratio) * P.fd;
   if (D.shiftT > 0) D.shiftT -= h; if (D.popT > 0) D.popT -= h;
   if (!D.rev && run && D.shiftT <= 0 && D.popT <= 0) {
-    const r = wRpm(), upAt = P.red * (thr > 0.75 ? 0.93 : 0.42 + thr * 0.55) * (fault('valve_body', 'stuck') ? 1.08 : 1);
-    if (D.gear < maxG && r > upAt && D.v > 1) shiftGear(1, thr);
-    else if (D.gear > 1 && (wRpm(D.gear - 1) < P.red * (thr > 0.85 ? 0.82 : 0.5)) && r < P.red * (thr > 0.85 ? 0.62 : 0.32)) shiftGear(-1, thr);
+    const rw = wRpm(), upAt = P.red * (thr > 0.75 ? 0.93 : 0.42 + thr * 0.55) * (fault('valve_body', 'stuck') ? 1.08 : 1);
+    if (D.gear < maxG && rw > upAt && vx > 1) shiftGear(1, thr);
+    else if (D.gear > 1 && wRpm(D.gear - 1) < P.red * (thr > 0.85 ? 0.82 : 0.5) && rw < P.red * (thr > 0.85 ? 0.62 : 0.32)) shiftGear(-1, thr);
     if (D.gear > maxG) D.gear = maxG;
   }
   if (fault('selector', 'worn') && D.gear >= 4 && thr > 0.5 && D.popT <= 0 && D.shiftT <= 0) { D.inGearT += h; if (D.inGearT > 1.1) { D.popT = 1.4; D.inGearT = 0; AU.clunk(true); dsay(transFaultText()[0], 'bad'); } } else if (D.gear < 4) D.inGearT = 0;
-  const neutral = D.shiftT > 0 || D.popT > 0;
+  const neutral = D.shiftT > 0 || D.popT > 0 || (hb && !P.awd && sp > 0.6); // the clutch goes in when you yank the handbrake
   // engine speed
   let rpm = 0, slip = false;
   if (run) {
-    const r = wRpm();
+    const rw = wRpm();
     if (neutral) rpm = lerp(S.driveRpm || P.idle, P.idle + thr * (P.red - P.idle) * 0.75, h * 4);
-    else { rpm = Math.max(r, lerp(P.idle + thr * (P.manual ? 2300 : 1700), r, clamp(Math.abs(D.v) / 6, 0, 1)));
-      if (transSlip() && thr > 0.5 && (D.gear >= (fault('clutch', 'worn') ? 3 : 2))) { slip = true; rpm = Math.min(Math.max(rpm, r * 1.35 + 700 * thr), P.red * 0.96); } }
-    if (!D.rev && D.gear === 1 && !neutral && P.manual === false) rpm = Math.max(rpm, P.idle);
+    else { rpm = Math.max(rw, lerp(P.idle + thr * (P.manual ? 2300 : 1700), rw, clamp(Math.abs(vx) / 6, 0, 1)));
+      if (transSlip() && thr > 0.5 && (D.gear >= (fault('clutch', 'worn') ? 3 : 2))) { slip = true; rpm = Math.min(Math.max(rpm, rw * 1.35 + 700 * thr), P.red * 0.96); } }
     rpm = clamp(rpm, P.idle * 0.9, P.red * 1.01);
   }
   S.driveRpm = run ? rpm : null;
-  // forces
-  let F = 0;
-  if (run && !neutral && rpm < P.red) F = thr * P.Tpk * tShape(rpm / P.red) * ratio * P.fd * 0.86 / P.rw * D.pf * (slip ? 0.45 : 1);
-  if (run && !neutral && !P.manual && thr === 0 && brk === 0 && !hb && Math.abs(D.v) < 1.6) F += 0.06 * P.kg * 9.81; // automatic creep
-  F = Math.min(F, P.trac * P.kg * 9.81);
-  const dir = D.rev ? -1 : 1, sv = Math.sign(D.v);
-  const res = 0.4 * D.v * D.v * sv + (Math.abs(D.v) > 0.05 ? 0.014 * P.kg * 9.81 * sv : 0) + (run && !neutral && thr < 0.05 ? 0.03 * P.kg * 9.81 * sv * clamp(Math.abs(D.v) / 4, 0, 1) : 0) + 6.5 * P.kg * Math.abs(Math.sin(D.beta)) * sv;
-  const worn = ['fl', 'fr'].some(k => (itm('pads_' + k) || { cond: 100 }).cond < 10), bF = (brk * (worn ? 0.72 : 0.95) + (hb ? 0.6 : 0)) * P.kg * 9.81;
-  const a0 = (dir * F - res) / P.kg; let v = D.v + a0 * h;
-  if (bF > 0) { const dv = bF / P.kg * h; v = Math.abs(v) <= dv ? 0 : v - Math.sign(v) * dv; }
-  if (D.v !== 0 && Math.sign(v) !== sv && !(F > 0 && Math.sign(v) === dir)) v = 0;
-  if (Math.abs(v) < 0.02 && F === 0) v = 0;
-  D.acc = (v - D.v) / h; D.v = v;
-  // kinematic bicycle about the rear axle, understeer and a grip limit at speed; the handbrake locks the rear so it slides (beta = heading minus travel)
-  const sliding = hb && av > 3; let yr = D.v * Math.tan(D.steer) / P.L / (1 + D.v * D.v / 600), tr;
-  if (sliding) { yr = yr * 2.6 + Math.sign(D.v) * D.beta * 0.5; tr = yr * 0.25; }
-  else { if (av > 1) yr = clamp(yr, -8.5 / av, 8.5 / av); tr = yr + D.beta * 3.2; }
-  const ph = D.yaw - D.beta, fx = Math.sin(D.yaw), fz = Math.cos(D.yaw);
-  const rx = D.x + fx * P.zr + Math.sin(ph) * D.v * h, rz = D.z + fz * P.zr + Math.cos(ph) * D.v * h, ny = D.yaw + yr * h;
-  const nx = rx - Math.sin(ny) * P.zr, nz = rz - Math.cos(ny) * P.zr;
-  D.beta = clamp(D.beta + (yr - tr) * h, -1.3, 1.3); if (av < 0.5) D.beta *= 0.8;
-  if (carHits(nx, nz, ny) && !carHits(D.x, D.z, D.yaw)) { D.beta = 0;
-    if (Math.abs(D.v) > 1.2) { AU.clunk(Math.abs(D.v) > 5); D.bumps++; D.shake = Math.min(1, Math.abs(D.v) / 10); if (Math.abs(D.v) > 6) dsay('CRUNCH! That one is going to leave a mark.', 'bad'); }
-    D.v = -D.v * 0.15; D.acc = 0;
-  } else { D.dist += Math.hypot(nx - D.x, nz - D.z); D.x = nx; D.z = nz; D.yaw = ny; }
-  D.yawRate = yr; D.thr = thr; D.brk = brk; D.slip = slip; D.hb = hb; D.worn = worn;
-  D.wAng += D.v / P.rw * h; if (!hb) D.wAngR += D.v / P.rw * h;
+  // drive force wanted at the wheels
+  let Fd = 0;
+  if (run && !neutral && rpm < P.red) Fd = thr * P.Tpk * tShape(rpm / P.red) * ratio * P.fd * 0.86 / P.rw * D.pf * (slip ? 0.45 : 1);
+  if (run && !neutral && !P.manual && thr === 0 && brk === 0 && !hb && Math.abs(vx) < 1.6) Fd += 0.06 * Wt; // automatic creep
+  const dir = D.rev ? -1 : 1;
+  // axle loads: weight shifts back under power, forward under braking
+  const Fzf = Math.max(0.15 * Wt, Wt * P.b / P.L - m * D.axS * P.hcg / P.L), Fzr = Math.max(0.15 * Wt, Wt * P.a / P.L + m * D.axS * P.hcg / P.L);
+  const muF = P.mu * Fzf, muR = P.mu * Fzr;
+  const worn = ['fl', 'fr'].some(k => (itm('pads_' + k) || { cond: 100 }).cond < 10), bTot = brk * Wt * 0.98 * Math.min(1.1, P.mu) * (worn ? 0.7 : 1);
+  const locked = hb && sp > 0.6, fSh = P.awd ? 0.35 : 0;
+  // front axle (steered), in the wheel's own frame; ABS keeps the wheel rolling
+  const vyf = vy + P.a * r, vlf = vx * cd + vyf * sd, vtf = -vx * sd + vyf * cd;
+  let Fxf = clamp(dir * Math.min(Fd * fSh, 0.95 * muF) - Math.sign(vlf) * bTot * 0.66, -0.92 * muF, 0.92 * muF);
+  const af = Math.atan2(vtf, Math.max(Math.abs(vlf), 0.5)), Fyf = -muF * tireY(af, P.Bf) * Math.sqrt(Math.max(0, 1 - (Fxf / muF) ** 2));
+  // rear axle: locked by the handbrake (it just slides), spinning under power, or gripping
+  const vyr = vy - P.b * r; let Fxr, Fyr, spinning = false, ar = 0;
+  if (locked) { const k = 0.8 * muR / Math.max(Math.hypot(vx, vyr), 0.6); Fxr = -vx * k; Fyr = -vyr * k; D.spin = 0; ar = 1; }
+  else {
+    let drv = dir * Fd * (1 - fSh); D.tcs = false;
+    if (P.tc) { // traction + stability control: leave the rear tires enough grip for the corner, cut power if the tail steps out
+      const cap = 0.95 * muR * Math.sqrt(Math.max(0.12, 1 - Math.pow((D.FyrL || 0) / muR, 2))), slideCut = clamp(1 - (Math.abs(D.beta) - 0.1) / 0.14, 0.08, 1);
+      if (Math.abs(drv) > cap || slideCut < 1) { drv = Math.sign(drv) * Math.min(Math.abs(drv), cap) * slideCut; D.tcs = true; } }
+    let fx = drv - Math.sign(vx) * bTot * 0.34;
+    const spinMax = Math.max(0, P.red * 0.97 / (60 * ratio * P.fd) * 2 * PI * P.rw - Math.abs(vx)); // wheels can't spin past the rev limiter
+    if (Math.abs(drv) > 0.97 * muR) { spinning = true; fx = Math.sign(drv) * 0.85 * muR; D.spin = Math.min(spinMax, D.spin + (Math.abs(drv) - 0.97 * muR) / (m * 0.06) * h); }
+    else D.spin = Math.max(0, Math.min(spinMax, D.spin - 14 * h));
+    fx = clamp(fx, -0.97 * muR, 0.97 * muR);
+    ar = Math.atan2(vyr, Math.max(Math.abs(vx), 0.5));
+    Fxr = fx; Fyr = -muR * tireY(ar, P.Br) * Math.sqrt(Math.max(0, 1 - (fx / muR) ** 2)) * (spinning ? 0.6 : 1); D.FyrL = Fyr;
+  }
+  // air drag, rolling resistance, engine braking
+  const res = 0.6 * P.cda * vx * Math.abs(vx) + (Math.abs(vx) > 0.05 ? 0.012 * Wt * Math.sign(vx) : 0) + (run && !neutral && thr < 0.05 ? 0.03 * Wt * Math.sign(vx) * clamp(Math.abs(vx) / 4, 0, 1) : 0);
+  const Fx = Fxf * cd - Fyf * sd + Fxr - res, Fy = Fxf * sd + Fyf * cd + Fyr, Mz = P.a * (Fxf * sd + Fyf * cd) - P.b * Fyr;
+  let nvx = vx + (Fx / m + vy * r) * h, nvy = vy + (Fy / m - vx * r) * h, nr = r + Mz / P.Iz * h;
+  if (vx !== 0 && Math.sign(nvx) !== Math.sign(vx) && !(Fd > 0 && Math.sign(nvx) === dir)) nvx = 0; // brakes stop, they don't reverse
+  // below walking pace tire slip angles mean nothing: blend into the no-slip (kinematic) model
+  const kb = clamp((sp - 1.5) / 3, 0, 1), rk = nvx * Math.tan(dlt) / P.L;
+  nvy = lerp(rk * P.b, nvy, kb); nr = lerp(rk, nr, kb);
+  if (Math.abs(nvx) < 0.04 && Fd === 0) nvx = 0;
+  if (sp < 0.4 && (brk > 0.1 || hb) && Fd === 0) { nvx = 0; nvy = 0; nr = 0; }
+  D.axS = lerp(D.axS, clamp(Fx / m, -12, 12), Math.min(1, h * 7)); D.ayS = lerp(D.ayS || 0, clamp(Fy / m, -14, 14), Math.min(1, h * 7));
+  // integrate the centre of gravity in the world, then place the car around it
+  const yaw = D.yaw, s0 = Math.sin(yaw), c0 = Math.cos(yaw), cgx = D.x + s0 * P.zcg, cgz = D.z + c0 * P.zcg;
+  let wvx = nvx * s0 + nvy * c0, wvz = nvx * c0 - nvy * s0;
+  const ny = yaw + nr * h, ncx = cgx + wvx * h, ncz = cgz + wvz * h;
+  const org = (cx, cz, yy) => [cx - Math.sin(yy) * P.zcg, cz - Math.cos(yy) * P.zcg], fit = (cx, cz, yy) => { const o = org(cx, cz, yy); return carHits(o[0], o[1], yy) ? null : o; };
+  let [fx2, fz2] = org(ncx, ncz, ny), fyaw = ny;
+  const what = carHits(fx2, fz2, ny);
+  if (what && !carHits(D.x, D.z, yaw)) { // hit something: slide along it if we can, otherwise stop dead
+    let o, imp;
+    if ((o = fit(ncx, cgz, ny))) { imp = Math.abs(wvz); wvz *= -0.15; }
+    else if ((o = fit(cgx, ncz, ny))) { imp = Math.abs(wvx); wvx *= -0.15; }
+    else { imp = Math.hypot(wvx, wvz); wvx *= -0.2; wvz *= -0.2; nr *= 0.2; o = [D.x, D.z]; fyaw = yaw; }
+    [fx2, fz2] = o; const s2 = Math.sin(fyaw), c2 = Math.cos(fyaw); nvx = wvx * s2 + wvz * c2; nvy = wvx * c2 - wvz * s2;
+    driveImpact(imp, what);
+  }
+  D.dist += Math.hypot(fx2 - D.x, fz2 - D.z); D.x = fx2; D.z = fz2; D.yaw = fyaw; D.v = nvx; D.vy = nvy; D.r = nr;
+  D.beta = Math.abs(nvx) > 1 ? Math.atan2(nvy, Math.abs(nvx)) : 0; D.yawRate = nr; D.acc = D.axS;
+  D.thr = thr; D.brk = brk; D.slip = slip; D.hb = hb; D.worn = worn; D.locked = locked; D.spinning = spinning && Math.abs(vx) < 30;
+  D.aF = Math.abs(af) * kb; D.aR = (locked ? 1 : Math.abs(ar)) * kb;
+  D.wAng += nvx / P.rw * h; if (!locked) D.wAngR += (nvx + Math.sign(dir) * D.spin) / P.rw * h;
+}
+// what you hit, how hard; 4 mph or more is a crash and costs $50
+function driveImpact(v, what) {
+  if (v < 0.7) return;
+  AU.clunk(v > 3); D.bumps++; D.shake = Math.min(1, v / 7);
+  if (v >= 1.8 && D.t - D.lastCrash > 1.2) {
+    D.lastCrash = D.t; D.crashes++; D.crashCost += 50; G.cash -= 50; saveSoon();
+    dsay(`CRASH #${D.crashes} – you hit ${what} at ${Math.max(4, Math.round(v * 2.237))} mph. −$50`, 'bad');
+    const el = $('#dCrash'); if (el) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
+  }
 }
 function shiftGear(d, thr) {
   const P = D.P; D.gear += d; D.shiftT = d > 0 ? (P.manual ? 0.38 : 0.2) : (P.manual ? 0.3 : 0.15);
@@ -6548,11 +6607,11 @@ function driveUpdate(dt) {
   const up = f ? f.up : (k.up || t.up) ? 1 : 0, dn = f ? f.dn : (k.dn || t.dn) ? 1 : 0, st = f ? f.st : ((k.l || t.l) ? 1 : 0) - ((k.r || t.r) ? 1 : 0), hb = f ? !!f.hb : !!k.hb;
   if (k.crank && G.engine !== 'running') G.key = 'start'; else if (G.key === 'start' && !k.crank) { G.key = 'on'; S.crankState = null; }
   D.pf = powerFactor();
-  const n = Math.max(1, Math.ceil(dt / (1 / 120))); for (let i = 0; i < n; i++) driveStep(dt / n, up, dn, st, hb);
+  const n = Math.max(1, Math.ceil(dt / (1 / 240))); for (let i = 0; i < n; i++) driveStep(dt / n, up, dn, st, hb);
   const mph = Math.abs(D.v) * 2.237; S.speed = mph; D.maxMph = Math.max(D.maxMph, mph);
   // body motion: squat / dive, roll in corners, bumps over curbs, misfire shudder
-  const ay = D.v * (D.yawRate || 0);
-  D.pitch = lerp(D.pitch, clamp(-D.acc * 0.0042, -0.035, 0.035), dt * 6); D.roll = lerp(D.roll, clamp(ay * 0.0055, -0.04, 0.04), dt * 5);
+  const ay = D.ayS;
+  D.pitch = lerp(D.pitch, clamp(-D.axS * P.hcg * 0.009, -0.035, 0.035), dt * 6); D.roll = lerp(D.roll, clamp(ay * P.hcg * 0.011, -0.045, 0.045), dt * 5);
   const curbs = [17, 19, 27, 29]; ['f', 'b'].forEach(e => { const lz = e === 'f' ? P.zf - 0.6 : P.zr, wz = D.z + Math.cos(D.yaw) * lz, key = 'curb' + e, side = curbs.findIndex(c => wz < c); if (D.tm[key] != null && D.tm[key] !== side && Math.abs(D.v) > 1) { D.bobV += 0.06 * clamp(Math.abs(D.v) / 8, 0.3, 1.2); } D.tm[key] = side; });
   D.bobV += (-D.bob * 90 - D.bobV * 9) * dt; D.bob += D.bobV * dt;
   const sm = S.mis.reduce((a, b) => a + b, 0), shud = G.engine === 'running' ? sm * 0.004 * (0.5 + D.thr) : 0;
@@ -6569,7 +6628,7 @@ function driveUpdate(dt) {
   driveAtmos();
   driveCamera(dt);
   // sound
-  const scr = clamp((Math.abs(ay) - 6.5) / 4, 0, 1) + (D.hb && Math.abs(D.v) > 3 ? 0.8 : 0) + (D.brk > 0.8 && Math.abs(D.v) > 6 ? 0.35 : 0);
+  const scr = Math.max(clamp((Math.max(D.aF, D.aR) - 0.11) / 0.12, 0, 1), D.locked && Math.abs(D.v) > 2 ? 0.85 : 0, D.spinning && D.spin > 1.5 ? 0.7 : 0);
   S.drv = { mph, load: G.engine === 'running' ? D.thr : 0, scr: clamp(scr, 0, 1), grind: D.worn && D.brk > 0.2 && Math.abs(D.v) > 1, knock: !!knockCyl() && D.thr > 0.3 };
   driveHudUpdate(mph);
 }
@@ -6594,8 +6653,8 @@ function driveDiag(dt, mph) {
   else if (D.seen.died && !D.seen.restart) { D.seen.restart = 1; dsay('It fired back up.', 'warn'); }
 }
 function skidMarks() {
-  const P = D.P, av = Math.abs(D.v), ay = Math.abs(D.v * (D.yawRate || 0)), s = Math.sin(D.yaw), c = Math.cos(D.yaw);
-  const rear = av > 1.5 && (D.hb || Math.abs(D.beta) > 0.12 || ay > 7.8 || (D.brk > 0.85 && av > 7)), front = av > 7 && (D.brk > 0.85 || ay > 8.2);
+  const P = D.P, av = Math.hypot(D.v, D.vy), s = Math.sin(D.yaw), c = Math.cos(D.yaw);
+  const rear = av > 1.2 && (D.locked || (D.spinning && D.spin > 1) || D.aR > 0.16), front = av > 3 && D.aF > 0.18;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qx = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -PI / 2), qy = new THREE.Quaternion();
   ['fl', 'fr', 'rl', 'rr'].forEach(k => {
     const on = k[0] === 'r' ? rear : front, w = PD['wheel_' + k]; if (!on || !w) { D.skidLast[k] = null; return; }
@@ -6661,6 +6720,7 @@ function driveKey(e, down) {
   if (!down) return true;
   if (k === 'c') { D.cam = (D.cam + 1) % 3; AU.tick(); return true; }
   if (k === 'h') { driveCtl(); return true; }
+  if (k === 't') { G.assists = G.assists === false; D.P.tc = !!(DRV[G.veh] || {}).tc || G.assists; AU.tick(); saveSoon(); dsay(G.assists ? 'Driving assists ON – traction and stability control will catch slides.' : (DRV[G.veh] || {}).tc ? 'Driving assists OFF – but this car has its own traction control.' : 'Driving assists OFF – no traction control. Feather the gas in the corners.', 'warn'); return true; }
   if (k === 'escape') { endDrive(G.engine === 'running' ? 'abort' : 'tow'); return true; }
   return true; // swallow shop shortcuts while driving
 }
@@ -6670,12 +6730,12 @@ function driveHud(on) {
   let el = $('#drv');
   if (!el) {
     el = document.createElement('div'); el.id = 'drv';
-    el.innerHTML = `<div class="dobj" id="dObj"></div><canvas id="dMap" width="300" height="56"></canvas>
+    el.innerHTML = `<div class="dobj" id="dObj"></div><div class="dcrash" id="dCrash"><b>CRASH</b><span>−$50</span></div><div class="dcrn" id="dCrN"></div><canvas id="dMap" width="300" height="56"></canvas>
       <div class="dlog" id="dLog"></div>
       <div class="dtop"><button class="btn" id="dCam">Camera <kbd>C</kbd></button><button class="btn" id="dEnd">End test <kbd>Esc</kbd></button></div>
       <div class="dclu"><div class="dspd"><b id="dMph">0</b><span>MPH</span></div>
         <div class="dmid"><div class="dbar"><i id="dRpm"></i><em></em></div><div class="drow"><span id="dRpmT">0 RPM</span><span class="dgear" id="dGear">D1</span></div>
-        <div class="dwarn"><i id="wCel">CHECK ENGINE</i><i id="wBat">BATT</i><i id="wOil">OIL</i><i id="wTmp">TEMP</i><i id="wHb">HANDBRAKE</i></div></div>
+        <div class="dwarn"><i id="wCel">CHECK ENGINE</i><i id="wBat">BATT</i><i id="wOil">OIL</i><i id="wTmp">TEMP</i><i id="wHb">HANDBRAKE</i><i id="wTcs">TCS</i></div></div>
         <div class="dtemp"><span>C</span><div class="dtb"><i id="dTemp"></i></div><span>H</span></div></div>
       <div class="dctl" id="dCtl"><div class="dch"><span>Controls</span><button id="dCtlX" title="Hide (H)">Hide <kbd>H</kbd></button></div>
         <div class="dk" data-k="up"><span class="kc"><kbd>W</kbd><kbd>↑</kbd></span><span>Gas</span></div>
@@ -6686,6 +6746,7 @@ function driveHud(on) {
         <div class="dk" data-k="hb"><span class="kc"><kbd class="wide">Space</kbd></span><span>Handbrake <em>· slide it round</em></span></div>
         <div class="dk" data-k="crank"><span class="kc"><kbd>R</kbd></span><span>Restart engine <em>(hold)</em></span></div>
         <div class="dk" data-k="cam"><span class="kc"><kbd>C</kbd></span><span>Camera: <b id="dCamN">Chase</b></span></div>
+        <div class="dk" data-k="tc"><span class="kc"><kbd>T</kbd></span><span>Assists: <b id="dAst">ON</b> <em>· traction &amp; stability control</em></span></div>
         <div class="dk"><span class="kc"><kbd>Esc</kbd></span><span>End road test</span></div></div>
       <button class="btn dctlshow" id="dCtlShow">Controls <kbd>H</kbd></button>
       <div class="dtouch"><div><button data-dk="l">◀</button><button data-dk="r">▶</button></div><div><button data-dk="crank" class="sm">R</button><button data-dk="dn" class="brk">BRAKE</button><button data-dk="up" class="gas">GAS</button></div></div>`;
@@ -6707,8 +6768,9 @@ function driveHudUpdate(mph) {
   const tr = ectReading() < 0 ? 0 : clamp((G.temp - 100) / 170, 0, 1); $('#dTemp').style.width = tr * 100 + '%'; $('#dTemp').style.background = tr > 0.82 ? '#e5483a' : '#5aa9ff';
   const K = D.keys, T = D.tch, f = D.force || {}, act = { up: K.up || T.up || f.up > 0, dn: K.dn || T.dn || f.dn > 0, l: K.l || T.l || f.st > 0, r: K.r || T.r || f.st < 0, hb: K.hb || f.hb, crank: K.crank };
   document.querySelectorAll('#dCtl .dk[data-k]').forEach(e => e.classList.toggle('on', !!act[e.dataset.k]));
-  $('#wHb').className = D.hb ? 'red' : ''; $('#dCamN').textContent = ['Chase', 'Far chase', 'Driver\'s seat'][D.cam];
+  $('#wHb').className = D.hb ? 'red' : ''; $('#wTcs').className = D.tcs ? 'amb' : ''; $('#dAst').textContent = G.assists === false ? ((DRV[G.veh] || {}).tc ? 'OFF (car has TCS)' : 'OFF') : 'ON'; $('#dCamN').textContent = ['Chase', 'Far chase', 'Driver\'s seat'][D.cam];
   const sv = clamp(D.steer / Math.max(0.05, D.lock), -1, 1), si = $('#dStr'); si.style.left = (sv > 0 ? 50 - sv * 50 : 50) + '%'; si.style.width = Math.abs(sv) * 50 + '%';
+  const cn = $('#dCrN'); cn.textContent = D.crashes ? `Crashes: ${D.crashes} · −$${D.crashCost}` : ''; cn.style.display = D.crashes ? '' : 'none';
   $('#dObj').innerHTML = `<b>${D.obj + 1}/4</b> ${esc(DOBJ[Math.min(3, D.obj)])}`;
   // street map
   const cv = $('#dMap'), q = cv.getContext('2d'), Wd = cv.width, Hd = cv.height, sx = x => Wd / 2 + x / (ROAD.cul + 20) * (Wd / 2 - 4), sz = z => 6 + (z + 8) / 46 * (Hd - 12);
