@@ -5997,7 +5997,14 @@ const AU = (() => {
     bus.engine = gain(vol('engine'), master); bus.tools = gain(vol('tools'), master); bus.amb = gain(vol('amb'), master); bus.ui = gain(vol('ui'), master);
     cab = filt('lowpass', 19000, 0.5); cab.connect(bus.engine); bus.car = cab; bus.road = gain(1, cab);
     // the shop's walls and the street outside
-    [['shop', 0.3], ['street', 0]].forEach(([k, g0]) => { const c = ctx.createConvolver(), s = gain(g0), ir = syIR(k), b = ctx.createBuffer(2, ir[0].length, SYR); ir.forEach((d, i) => b.copyToChannel(d, i)); c.buffer = b; s.connect(c); c.connect(master); bus['rv_' + k] = s; });
+    // (the echo has to be made at the speaker's own sample rate, 48 kHz on most computers, or the browser refuses it)
+    [['shop', 0.3], ['street', 0]].forEach(([k, g0]) => {
+      const s = gain(g0); bus['rv_' + k] = s;
+      try {
+        const c = ctx.createConvolver(), ir = syIR(k), q = SYR / ctx.sampleRate, n = Math.floor((ir[0].length - 1) / q), b = ctx.createBuffer(2, n, ctx.sampleRate);
+        ir.forEach((d, i) => { const o = b.getChannelData(i); for (let x = 0; x < n; x++) { const p = x * q, a = Math.floor(p); o[x] = d[a] + (d[a + 1] - d[a]) * (p - a); } }); c.buffer = b; s.connect(c); c.connect(master);
+      } catch (e) { console.warn('No room echo:', e); }
+    });
     bus.engine.connect(bus.rv_shop); bus.engine.connect(bus.rv_street); bus.tools.connect(bus.rv_shop);
     // two sounds with a pitch that has to follow the car: turbine and race gearbox
     ['turbo', 'gear'].forEach((k, i) => { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = gain(0, bus.car), f = filt('lowpass', [9000, 3000][i]); o.type = ['sine', 'triangle'][i]; o2.type = 'sine'; o2.detune.value = [23, 702][i]; const g2 = gain([0.6, 0.5][i], f); o.connect(f); o2.connect(g2); f.connect(g); o.start(); o2.start(); L[k] = { o, o2, g }; });
