@@ -86,12 +86,21 @@ h1,h2,h3{font-family:Archivo,sans-serif;letter-spacing:.01em;margin:0}
 
 <style>
 #side{position:fixed;right:12px;top:66px;bottom:252px;width:318px;z-index:15;background:var(--pn);border:1px solid var(--ln);border-radius:10px;display:flex;flex-direction:column;box-shadow:0 10px 30px #0006;backdrop-filter:blur(6px)}
-#side.min{bottom:auto}
-#side.min .sbody{display:none}
+#side{transition:transform .24s cubic-bezier(.3,.8,.3,1),visibility 0s}
+#side.min{transform:translateX(calc(100% + 24px));visibility:hidden;transition:transform .2s ease-in,visibility 0s .2s}
+#rail{position:fixed;right:0;top:66px;z-index:15;display:flex;flex-direction:column;gap:6px;transform:translateX(110%);visibility:hidden;transition:transform .18s ease-in,visibility 0s .18s}
+#side.min+#rail{transform:none;visibility:visible;transition:transform .26s cubic-bezier(.3,.8,.3,1) .1s,visibility 0s .1s}
+#rail button{display:flex;align-items:center;gap:8px;writing-mode:vertical-rl;background:var(--pn);border:1px solid var(--ln);border-right:0;border-radius:9px 0 0 9px;padding:13px 9px;color:var(--ink);font:650 14px/1.15 Archivo,sans-serif;box-shadow:-4px 6px 18px #0005;backdrop-filter:blur(6px)}
+#rail button:hover{background:#3a544e;padding-right:13px}
+#rail button:focus-visible,#sideMin:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#rail svg{width:18px;height:18px;flex:none;color:var(--mut)}#rail button:hover svg{color:var(--ink)}
+#rail .n{writing-mode:horizontal-tb;min-width:20px;height:20px;border-radius:10px;padding:0 5px;background:#40574f;font:700 12px/20px Archivo,sans-serif;text-align:center}#rail .n.has{background:var(--acc);color:#1b1b1b}
+#rail button.sel{border-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){#side,#side.min,#rail,#side.min+#rail{transition:none}}
 .tabs{display:flex;border-bottom:1px solid var(--ln);padding:6px 6px 0;gap:2px}
 .tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:8px 4px;color:var(--mut);font-weight:600;font-size:13px}
 .tabs button.on{color:var(--ink);border-color:var(--acc)}
-.tabs .mn{flex:0 0 30px}
+.tabs .mn{flex:0 0 auto;display:flex;align-items:center;gap:3px;margin:0 2px 5px 6px;padding:5px 7px 5px 9px;background:var(--pn2);border:1px solid var(--ln);border-radius:5px;color:var(--ink)}.tabs .mn:hover{background:#3a544e}.tabs .mn svg{width:14px;height:14px}
 .sbody{flex:1;overflow:auto;padding:10px 12px 14px}
 .sbody::-webkit-scrollbar{width:8px}.sbody::-webkit-scrollbar-thumb{background:#4a635c;border-radius:8px}
 .pname{font:700 condensed 21px/1.1 Archivo,sans-serif}
@@ -114,16 +123,22 @@ h1,h2,h3{font-family:Archivo,sans-serif;letter-spacing:.01em;margin:0}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--grn)}
 .dot.off{background:#56606a}.dot.loose{background:var(--acc)}.dot.open{background:var(--blu)}
 .search{width:100%;background:#1d2b28;border:1px solid var(--ln);border-radius:7px;padding:8px 10px;color:var(--ink);font:15px Archivo;margin-bottom:6px}
-@media(max-width:760px){#side{top:auto;bottom:150px;height:38vh;left:12px;width:auto}}
+@media(max-width:760px){#side{top:auto;bottom:150px;height:44vh;left:12px;width:auto}#rail{top:auto;bottom:172px;gap:5px}#rail button{padding:10px 7px;font-size:13px}#rail svg{display:none}}
+#dash.nocar .gauge,#dash.nocar .lights{opacity:.35}#dash.nocar .key button{opacity:.4;cursor:not-allowed}
 </style>
 <aside id="side">
- <div class="tabs"><button data-tab="part" class="on">Part</button><button data-tab="inv">Inventory <span id="invN" class="pill">0</span></button><button data-tab="list">All parts</button><button class="mn" id="sideMin" title="Collapse">–</button></div>
+ <div class="tabs"><button data-tab="part" class="on">Part</button><button data-tab="inv">Inventory <span id="invN" class="pill">0</span></button><button data-tab="list">All parts</button><button class="mn" id="sideMin" title="Hide this panel">Hide<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
  <div class="sbody" id="sbody"></div>
 </aside>
+<nav id="rail" aria-label="Parts and inventory">
+ <button data-tab="part" id="railPart" title="Show the selected part"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Part</button>
+ <button data-tab="inv" title="Show your inventory (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Inventory<span class="n" id="railN">0</span></button>
+ <button data-tab="list" title="Show every part on this car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>All parts</button>
+</nav>
 
 <style>
 #toolbar{position:fixed;left:max(260px,calc(50% - 380px));bottom:12px;z-index:16;display:flex;gap:3px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:6px;box-shadow:0 10px 30px #0007;max-width:calc(100vw - 602px);overflow-x:auto}
-@media(max-width:1400px){#toolbar{gap:2px}#toolbar .tool{width:47px}#toolbar .tool svg{width:21px;height:21px}#toolbar .tool span{font-size:9px}}
+@media(max-width:1400px){#toolbar{gap:2px}#toolbar .tool{width:clamp(47px,calc((100vw - 684px)/13),58px)}#toolbar .tool svg{width:21px;height:21px}#toolbar .tool span{font-size:9px;letter-spacing:-.015em}}
 @media(max-width:1180px){#toolbar{left:12px;max-width:calc(100vw - 24px);bottom:12px}}
 .tool{position:relative;width:58px;height:60px;flex:none;border-radius:9px;background:#2b3f3b;border:1px solid #3f5751;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 2px;color:#cfd5db}
 .tool svg{width:26px;height:26px}
@@ -343,7 +358,9 @@ h1,h2,h3{font-family:Archivo,sans-serif;letter-spacing:.01em;margin:0}
 .btn.pri kbd{color:#4a3a05;border-color:#a37f0c}
 #drv .dclu.dclu{left:16px;transform:none;bottom:16px}#drv .dcrn{top:auto!important;bottom:222px;left:16px!important;transform:none!important}
 @media (pointer:coarse){#drv .dclu.dclu{left:50%;transform:translateX(-50%) scale(.72);transform-origin:bottom center;bottom:4px}#drv .dcrn{left:50%!important;transform:translateX(-50%)!important;bottom:150px}}
-@media(max-width:760px){#viewbar .vb:nth-child(2){display:none}#viewbar{width:auto;right:12px}#side.min{height:auto;bottom:152px}#toasts{top:64px}#drv .dobj{font-size:14px;top:58px}#dMap{display:none}#drv .dlog{top:92px;width:70vw}#drv .dtop{left:12px;right:12px;justify-content:flex-end}#evHud{top:100px}#evHud .t{font-size:34px}}
+@media(max-width:760px){#viewbar .vb:nth-child(2){display:none}#viewbar{width:auto;right:12px}#toasts{top:64px}#drv .dobj{font-size:14px;top:58px}#dMap{display:none}#drv .dlog{top:92px;width:70vw}#drv .dtop{left:12px;right:12px;justify-content:flex-end}#evHud{top:100px}#evHud .t{font-size:34px}}
+
+.cred a{color:var(--acc2,#ffd84d);text-underline-offset:2px}.cred ul{list-style:none;padding:0;margin:6px 0 14px}.cred .cb li{margin:0 0 9px;max-width:80ch;line-height:1.45}.cred .cg{columns:3 230px;column-gap:26px;font-size:14px}.cred .cg li{break-inside:avoid;padding:3px 0}.cred .cg span{color:var(--mut)}
 
 </style>
 <div id="modal"><div class="sheet" id="sheet"></div></div>
@@ -357,7 +374,7 @@ h1,h2,h3{font-family:Archivo,sans-serif;letter-spacing:.01em;margin:0}
 body.dashfree #side{bottom:12px}
 @media(max-width:1180px){#coach{left:324px;transform:none;top:62px;bottom:auto;width:calc(100vw - 660px);min-width:240px}#dash{bottom:94px}#side{bottom:254px}body.dashfree #side{bottom:94px}}
 #road{position:fixed;inset:0;z-index:65;background:#000c;display:none;align-items:center;justify-content:center}
-body.driving #top,body.driving #wo,body.driving #side,body.driving #toolbar,body.driving #viewbar,body.driving #dash,body.driving #coach,body.driving #held,body.driving #tip,body.driving .device,body.driving #scanner,body.driving #banner{display:none!important}
+body.driving #top,body.driving #wo,body.driving #side,body.driving #rail,body.driving #toolbar,body.driving #viewbar,body.driving #dash,body.driving #coach,body.driving #held,body.driving #tip,body.driving .device,body.driving #scanner,body.driving #banner{display:none!important}
 #drv{position:fixed;inset:0;z-index:60;pointer-events:none;display:none;font-family:Archivo,sans-serif}#drv.show{display:block}
 #drv button{pointer-events:auto}
 #drv .dobj{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(26,39,36,.82);border:1px solid var(--ln);border-radius:10px;padding:8px 16px;font:600 condensed 19px Archivo,sans-serif;letter-spacing:.02em;color:var(--ink);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
@@ -5765,6 +5782,9 @@ function coolingTarget() {
 let simClock = 0;
 function simUpdate(dt) {
   dt = Math.min(dt, 0.1); simClock += dt;
+  if (!G.job) { // an empty bay has no battery, no starter and no engine
+    G.engine = 'off'; G.key = 'off'; G.rpm = 0; S.runT = S.crankT = 0; S.crankState = null; S.revHold = false; S.revIn = 0; S.fanOn = false; S.clicking = false; S.sysV = 0; S.shake = 0; S.steam = 0; S.mis.fill(0); return;
+  }
   const key = G.key, pw = powered();
   // ----- charger -----
   const b = itm('battery');
@@ -5844,7 +5864,7 @@ function simUpdate(dt) {
     // turbo boost: only builds under load on the road
     if (has('turbo_l')) { if (S.road && S.speed > 20 && boostLeak()) { S.boostT += dt; if (S.boostT > 2) setDTC('P0299'); } }
     // rpm
-    const warmIdle = G.temp < 150 ? 1080 - (G.temp - 75) * 4.8 : 700;
+    const wi = idleRpm(), warmIdle = G.temp < 150 ? wi + 380 - (G.temp - 75) * 5.06 : wi;
     S.idleJit = lerp(S.idleJit, (Math.random() - 0.5) * sumM * 140, dt * 8);
     const roadRpm = S.road ? (S.driveRpm != null ? S.driveRpm : 1500 + S.speed * 22) : 0;
     if (S.road) { G.rpm = lerp(G.rpm, Math.max(warmIdle, roadRpm) - sumM * 30 + S.idleJit, dt * (S.driveRpm != null ? 10 : 3)); S.revIn = 0; }
@@ -5886,7 +5906,7 @@ function seizeEngine() {
 function liveData1() {
   const run = G.engine === 'running', t = simClock, o2 = run && S.runT > 20 && G.temp > 140 ? clamp(450 + 380 * Math.sin(t * 5) - (S.stft + S.ltft) * 9, 60, 920) : 450;
   return [['Engine speed', Math.round(G.rpm) + ' rpm'], ['Coolant temp', Math.round(ectReading()) + ' °F'], ['O2 sensor', Math.round(o2) + ' mV'], ['Loop status', run && S.runT > 20 && G.temp > 140 ? 'CLOSED' : 'OPEN'],
-    [has('maf') ? 'MAF' : 'MAP', has('maf') ? (run ? (5.6 * G.rpm / 700).toFixed(1) + ' g/s' : '0.0 g/s') : (run ? '38 kPa' : '99 kPa')], ['Block learn (BLM)', String(Math.round(128 + S.ltft * 1.28))], ['Integrator (INT)', String(Math.round(128 + S.stft * 1.28))],
+    [has('maf') ? 'MAF' : 'MAP', has('maf') ? (run ? (5.6 * G.rpm / idleRpm()).toFixed(1) + ' g/s' : '0.0 g/s') : (run ? '38 kPa' : '99 kPa')], ['Block learn (BLM)', String(Math.round(128 + S.ltft * 1.28))], ['Integrator (INT)', String(Math.round(128 + S.stft * 1.28))],
     ['Spark advance', run ? (22 + Math.sin(t) * 2).toFixed(0) + '°' : '0°'], ['IAC position', run ? String(Math.round(30 + Math.sin(t * 0.7) * 3)) : '0'], ['Battery', S.sysV.toFixed(1) + ' V']];
 }
 // live data for the scanner
@@ -5894,7 +5914,7 @@ function liveData() {
   const run = G.engine === 'running', t = simClock, N = VS.cyl;
   const o2up = (bank) => { if (!run) return 0.0; const heat = !fault(bank === 1 ? 'o2_b1s1' : 'o2_b2s1', 'heater'); if (S.runT < (heat ? 12 : 90) || G.temp < 140) return 0.45; const bias = -(S.stft + S.ltft) * 0.008; return clamp(0.45 + 0.4 * Math.sin(t * 6.5 + bank) + bias, 0.05, 0.92); };
   const o2dn = (bank) => { if (!run) return 0; if (fault('cat_' + bank, 'efficiency') && S.runT > 15) return o2up(bank) * 0.95; return S.runT > 15 ? 0.66 + Math.sin(t * 0.4 + bank) * 0.03 : 0.45; };
-  const maf = run ? (fault('maf', 'dead') ? 0 : 3.3 * (G.rpm / 700) * (VS.mafMul || 1) * (fault('maf', 'dirty') ? 0.76 : 1)) : 0;
+  const maf = run ? (fault('maf', 'dead') ? 0 : 3.3 * (G.rpm / idleRpm()) * (VS.mafMul || 1) * (fault('maf', 'dirty') ? 0.76 : 1)) : 0;
   const mc = S.misAcc.map(x => Math.round(x * 4)), per = N === 8 ? 4 : 3, rows = [];
   for (let i = 0; i < N; i += per) rows.push([`Misfire ${Array.from({ length: per }, (_, k) => i + k + 1).join(' ')}`, mc.slice(i, i + per).join('  ')]);
   const bp = boostPsi();
@@ -5910,318 +5930,167 @@ function liveData() {
     ...rows,
   ];
 }
+const idleRpm = () => (DRV[G.veh] || DRV.mustang).idle || 700;
 
-// ---------- sound synthesis: everything here is plain math on Float32Arrays, no audio nodes ----------
-// Engine model: every cylinder fires into its own exhaust path in the real firing order, the pulses travel through header, pipe and muffler,
-// and gas noise rides on top of them. A cross-plane V8 burbles because its banks fire unevenly; a flat-plane one screams because they don't.
+// ---------- small tones and the room ----------
+// The engines, tires and tools are recordings (see 85_audio.js). Only the menu cues, the beeps and the echo of the shop are worked out here.
 const SYR = 44100;
 const syR = () => Math.random() * 2 - 1;
 const syBuf = sec => new Float32Array(Math.max(1, Math.round(sec * SYR)));
 function syNorm(d, pk = 0.9) { let m = 0; for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > m) m = a; } if (m > 0) { const k = pk / m; for (let i = 0; i < d.length; i++) d[i] *= k; } return d; }
-function syRms(d, target, lim = 0.95) { let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; const r = Math.sqrt(s / d.length) || 1, k = target / r; for (let i = 0; i < d.length; i++) { const x = d[i] * k; d[i] = Math.abs(x) < 0.6 ? x : Math.sign(x) * (0.6 + (lim - 0.6) * Math.tanh((Math.abs(x) - 0.6) / (lim - 0.6))); } return d; }
-// in-place RBJ biquad
-function syBiq(d, type, f, q = 0.707, gain = 0) {
-  const w = 2 * PI * Math.min(f, SYR * 0.47) / SYR, c = Math.cos(w), s = Math.sin(w), al = s / (2 * q), A = Math.pow(10, gain / 40); let b0, b1, b2, a0, a1, a2;
-  if (type === 'lp') { b1 = 1 - c; b0 = b2 = b1 / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
-  else if (type === 'hp') { b1 = -(1 + c); b0 = b2 = -b1 / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
-  else if (type === 'bp') { b0 = al; b1 = 0; b2 = -al; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
-  else if (type === 'pk') { b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A; }
-  else { const sq = 2 * Math.sqrt(A) * al; if (type === 'hs') { b0 = A * ((A + 1) + (A - 1) * c + sq); b1 = -2 * A * ((A - 1) + (A + 1) * c); b2 = A * ((A + 1) + (A - 1) * c - sq); a0 = (A + 1) - (A - 1) * c + sq; a1 = 2 * ((A - 1) - (A + 1) * c); a2 = (A + 1) - (A - 1) * c - sq; } else { b0 = A * ((A + 1) - (A - 1) * c + sq); b1 = 2 * A * ((A - 1) - (A + 1) * c); b2 = A * ((A + 1) - (A - 1) * c - sq); a0 = (A + 1) + (A - 1) * c + sq; a1 = -2 * ((A - 1) + (A + 1) * c); a2 = (A + 1) + (A - 1) * c - sq; } }
-  b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0; let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  for (let i = 0; i < d.length; i++) { const x = d[i], y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; d[i] = y; }
-  return d;
-}
 function syNoise(sec) { const d = syBuf(sec); for (let i = 0; i < d.length; i++) d[i] = syR(); return d; }
-function syPink(sec) { const d = syBuf(sec); let a = 0, b = 0, c = 0; for (let i = 0; i < d.length; i++) { const w = syR(); a = 0.99765 * a + w * 0.099046; b = 0.963 * b + w * 0.2965164; c = 0.57 * c + w * 1.0526913; d[i] = (a + b + c + w * 0.1848) * 0.2; } return d; }
 const syAdd = (d, s, at = 0, g = 1) => { const o = Math.round(at * SYR); for (let i = 0; i < s.length && o + i < d.length; i++) if (o + i >= 0) d[o + i] += s[i] * g; return d; };
-// fold the tail over the head so a loop has no seam
-function syLoop(d, n, x) { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = d[i]; for (let i = 0; i < x; i++) { const k = i / x, a = Math.sin(k * PI / 2), b = Math.cos(k * PI / 2); o[i] = d[i] * a + d[n + i] * b; } return o; }
-// a struck piece of metal: decaying inharmonic partials
 function syStrike(sec, modes, { att = 0.0006, noise = 0.5, nd = 0.006, det = 0.02 } = {}) {
   const d = syBuf(sec); modes.forEach(([f, a, t]) => { const w = 2 * PI * f * (1 + syR() * det) / SYR, ph = Math.random() * 6.28, k = Math.exp(-1 / (t * SYR)); let e = a; for (let i = 0; i < d.length; i++) { d[i] += Math.sin(w * i + ph) * e; e *= k; if (e < 1e-4) break; } });
   const kn = Math.exp(-1 / (nd * SYR)); let e = noise; for (let i = 0; i < d.length && e > 1e-4; i++) { d[i] += syR() * e; e *= kn; } const na = Math.max(1, att * SYR); for (let i = 0; i < na && i < d.length; i++) d[i] *= i / na; return d;
 }
-// ----- the cars' voices -----
-// pipe/hdr in metres, muf = muffler cutoff Hz, open = how much gets past the muffler, rasp = wave steepening, lump = cycle-to-cycle variation at idle, body = resonances [Hz, dB]
-const VOICE = {
-  mustang: { paths: 2, x: 0.35, pipe: 3.6, hdr: [0.45, 0.7], muf: 620, open: 0.16, rasp: 0.7, lump: 0.1, hp: 45, body: [[88, 5], [210, 3], [640, 2]], intake: 0.6, mech: 0.6 },
-  gt3: { paths: 2, x: 0.05, pipe: 1.7, hdr: [0.85, 0.92], muf: 3200, open: 0.75, rasp: 2.2, lump: 0.22, hp: 55, body: [[120, 5], [340, 4], [1150, 4]], intake: 1, mech: 1.1, gear: 1, pops: 1 },
-  zr1: { paths: 2, x: 0.1, pipe: 1.9, hdr: [0.5, 0.56], muf: 2100, open: 0.45, rasp: 1.8, lump: 0.05, hp: 70, body: [[165, 4], [420, 4], [1300, 3]], intake: 0.8, mech: 0.9, turbo: 1, pops: 0.6 },
-  camaro: { paths: 2, x: 0.3, pipe: 3.4, hdr: [0.5, 0.85], muf: 1050, open: 0.3, rasp: 1.3, lump: 0.14, hp: 40, body: [[74, 6], [190, 4], [520, 3]], intake: 0.9, mech: 0.7, di: 1, pops: 0.5 },
-  c4: { paths: 2, x: 0.4, pipe: 3.5, hdr: [0.4, 0.75], muf: 760, open: 0.2, rasp: 0.9, lump: 0.15, hp: 40, body: [[70, 6], [175, 4], [480, 2]], intake: 0.8, mech: 0.7 },
-  nova: { paths: 2, x: 0, pipe: 3.7, hdr: [0.3, 0.9], muf: 980, open: 0.32, rasp: 1.4, lump: 0.32, hp: 36, body: [[62, 7], [150, 5], [430, 3]], intake: 1, mech: 1.2 },
-  mustang2: { paths: 1, x: 0, pipe: 3.8, hdr: [0.3, 0.8], muf: 620, open: 0.14, rasp: 0.7, lump: 0.2, hp: 40, body: [[68, 6], [165, 4], [420, 2]], intake: 0.8, mech: 1.1 },
-  f150: { paths: 1, x: 0, pipe: 4.4, hdr: [0.35, 0.8], muf: 520, open: 0.1, rasp: 0.5, lump: 0.12, hp: 38, body: [[64, 6], [140, 5], [380, 2]], intake: 0.7, mech: 1.2 },
-  previa: { paths: 1, x: 0, pipe: 3.6, hdr: [0.4, 0.5], muf: 480, open: 0.08, rasp: 0.4, lump: 0.08, hp: 60, body: [[105, 5], [260, 4], [700, 1]], intake: 0.7, mech: 0.9 },
-  p911: { paths: 2, x: 0.25, pipe: 1.6, hdr: [0.4, 0.48], muf: 1250, open: 0.28, rasp: 1.1, lump: 0.07, hp: 60, body: [[130, 5], [310, 5], [880, 4]], intake: 1.1, mech: 1.1 },
-  miata: { paths: 1, x: 0, pipe: 3.0, hdr: [0.45, 0.55], muf: 900, open: 0.18, rasp: 0.9, lump: 0.08, hp: 65, body: [[125, 5], [330, 4], [900, 3]], intake: 1, mech: 0.9 },
-  firebird: { paths: 2, x: 0.6, pipe: 3.4, hdr: [0.45, 0.8], muf: 980, open: 0.28, rasp: 1.2, lump: 0.15, hp: 40, body: [[72, 6], [185, 4], [500, 3]], intake: 1.1, mech: 0.7, pops: 0.3 },
-  gt3rs: { paths: 2, x: 0.3, pipe: 1.4, hdr: [0.5, 0.56], muf: 2600, open: 0.55, rasp: 1.9, lump: 0.06, hp: 75, body: [[185, 4], [430, 5], [1250, 5]], intake: 1.3, mech: 1, pops: 0.8 },
-};
-// one seamless loop of the exhaust at a fixed engine speed. load 0 = coasting, 1 = flat out. Returns [left, right]
-function syExhaust(v, eng, rpm, load, mis, sec = 1.5) {
-  const cyc = 120 / rpm, N = Math.max(3, Math.round(sec / cyc)), n = Math.round(N * cyc * SYR), xf = Math.min(Math.round(0.09 * SYR), n >> 1), pre = Math.round(0.25 * SYR), tot = pre + n + xf;
-  const nc = eng.order.length, deg = cyc / 720, idle = clamp((1600 - rpm) / 900, 0, 1), P = v.paths, ex = [], out = [];
-  const T1 = clamp(deg * lerp(9, 6, load), 0.00025, 0.0009), T2 = clamp(deg * 30, 0.0008, lerp(0.0026, 0.0032, load));
-  for (let p = 0; p < P; p++) ex.push(new Float32Array(tot));
-  const kc = Math.floor(-0.03 / cyc) - 1, ke = Math.ceil(tot / SYR / cyc) + 1, amps = []; for (let k = 0; k < N * nc; k++) amps.push([1 + syR() * (v.lump * idle + 0.05), syR() * (1.6 * idle * (0.5 + v.lump * 3) + 0.25), Math.random()]);
-  for (let c = kc; c < ke; c++) for (let k = 0; k < nc; k++) { // the same variation repeats every loop so the seam is inaudible
-    const cy = eng.order[k], A = amps[((((c % N) + N) % N) * nc + k)], m = mis[cy - 1] || 0, fire = A[2] >= m;
-    let amp = A[0] * (fire ? 1 : -0.18) * lerp(0.34, 1, load); if (!fire && load > 0.5) amp *= 1.4;
-    const p = P > 1 ? eng.bank[cy] : 0, hl = lerp(v.hdr[0], v.hdr[1], ((cy * 0.618) % 1)), t0 = pre / SYR + (c + k / nc) * cyc + A[1] * deg + hl / 480, i0 = Math.floor(t0 * SYR), len = Math.min(Math.round((T1 * 9 + T2 * 6) * SYR), Math.round(cyc * SYR)), fr = t0 * SYR - i0, e = ex[p];
-    for (let i = 0; i < len; i++) { const j = i0 + i; if (j < 0 || j >= tot) continue; const t = (i + 1 - fr) / SYR, a = t / T1, b = t / T2; e[j] += amp * (a * Math.exp(1 - a) * 0.8 + b * Math.exp(1 - b) * 0.55 - 0.42 * (b * b / 4) * Math.exp(2 - b)); }
-  }
-  const g1 = lerp(0.4, 0.55, load), L1 = Math.round(2 * v.pipe / 490 * SYR), L2 = Math.round(2 * (v.pipe * 0.31) / 520 * SYR), flow = Math.pow(rpm / 7000, 1.2) * lerp(0.05, 0.5, load);
-  for (let p = 0; p < P; p++) { // pipe: reflections from the open end come back inverted and duller each trip
-    const e = ex[p], y = new Float32Array(tot), l1 = L1 + p * 23, l2 = L2 + p * 9; let lp1 = 0, lp2 = 0, env = 0, nz = 0, nz2 = 0;
-    for (let i = 0; i < tot; i++) {
-      const r1 = i >= l1 ? y[i - l1] : 0, r2 = i >= l2 ? y[i - l2] : 0; lp1 += 0.16 * (r1 - lp1); lp2 += 0.3 * (r2 - lp2);
-      env += 0.02 * (Math.max(0, e[i]) - env); nz += 0.42 * (syR() - nz); nz2 += 0.06 * (nz - nz2);
-      y[i] = e[i] - g1 * lp1 - 0.2 * lp2 + (nz - nz2) * (env * lerp(0.5, 1.5, load) * (0.35 + rpm / 5200) + flow * 0.55);
-    }
-    out.push(y);
-  }
-  if (P > 1 && v.x) { const a = out[0], b = out[1]; for (let i = 0; i < tot; i++) { const s = a[i], t = b[i]; a[i] = s + v.x * t; b[i] = t + v.x * s; } }
-  const drive = v.rasp * lerp(0.5, 1.5, load) * lerp(0.7, 1.25, rpm / 7000);
-  const fin = out.map(y => {
-    syBiq(y, 'hp', 18); let s = 0; for (let i = 0; i < tot; i++) s += y[i] * y[i]; const k = drive / (Math.sqrt(s / tot) * 1.6 || 1); for (let i = 0; i < tot; i++) { const x = y[i] * k + 0.18; y[i] = x > 0 ? Math.tanh(x) : Math.tanh(x * 0.75); }
-    const dry = Float32Array.from(y); syBiq(y, 'lp', v.muf * lerp(0.8, 1.35, load), 0.6); syBiq(y, 'lp', v.muf * 1.9, 0.6);
-    for (let i = 0; i < tot; i++) y[i] = y[i] + (dry[i] - y[i]) * v.open * lerp(0.45, 1, load);
-    v.body.forEach(([f, g], i) => syBiq(y, 'pk', f, 1.5, g * (i ? 1 : 0.65))); syBiq(y, 'hp', v.hp, 0.7);
-    // tone: a real tailpipe keeps some bite above the muffler. Top each band up from the unmuffled signal until it sits where recordings of that kind of exhaust do
-    let e0 = 0; for (let i = pre; i < pre + n; i++) e0 += y[i] * y[i]; e0 = Math.sqrt(e0 / n); const op = clamp(v.open * 1.1 + load * 0.28 + rpm / 26000, 0, 1);
-    [[265, 0.8, -5.5, -3], [620, 0.75, -11, -4], [1550, 0.7, -18, -7.5], [3700, 0.65, -26, -13], [8000, 0.8, -36, -22]].forEach(([fc, q, lo, hi]) => {
-      const b = syBiq(Float32Array.from(dry), 'bp', fc, q), c = syBiq(Float32Array.from(y), 'bp', fc, q); let eb = 0, ec = 0; for (let i = pre; i < pre + n; i++) { eb += b[i] * b[i]; ec += c[i] * c[i]; } eb = Math.sqrt(eb / n); ec = Math.sqrt(ec / n);
-      const want = e0 * Math.pow(10, lerp(lo, hi, op) / 20), k = want > ec && eb > 0 ? Math.min(12, want / eb) : 0; if (k) for (let i = 0; i < tot; i++) y[i] += b[i] * k - c[i]; });
-    return syLoop(y.subarray(pre), n, xf);
-  });
-  if (P === 1) return [fin[0], fin[0]];
-  const L = new Float32Array(n), R = new Float32Array(n); for (let i = 0; i < n; i++) { L[i] = fin[0][i] * 0.68 + fin[1][i] * 0.4; R[i] = fin[1][i] * 0.68 + fin[0][i] * 0.4; } return [L, R];
-}
-// what you hear leaning over the engine: intake honk, valvetrain, injectors, block
-function syMech(v, eng, rpm, sec = 1.4) {
-  const cyc = 120 / rpm, N = Math.max(3, Math.round(sec / cyc)), n = Math.round(N * cyc * SYR), xf = Math.min(Math.round(0.08 * SYR), n >> 1), tot = n + xf, nc = eng.order.length, d = new Float32Array(tot), inn = new Float32Array(tot), hi = new Float32Array(tot), deg = cyc / 720;
-  const hit = (arr, t, a, tau, f, nz) => { for (let c = 0; c < 2; c++) { const i0 = Math.round((t + (c ? N * cyc : 0)) * SYR), L = Math.round(tau * 7 * SYR); for (let i = 0; i < L; i++) { const j = i0 + i; if (j < 0) continue; if (j >= tot) break; const x = i / SYR; arr[j] += a * Math.exp(-x / tau) * (nz ? syR() * nz : 0) + a * Math.exp(-x / tau) * Math.sin(2 * PI * f * x); } } };
-  for (let c = 0; c < N; c++) for (let k = 0; k < nc; k++) { const t = (c + k / nc) * cyc, cy = eng.order[k];
-    hit(d, t, 0.5 * (0.85 + Math.random() * 0.3), 0.004, 260 + cy * 13, 0.5);                       // combustion through the block
-    const w = Math.max(0.002, 70 * deg); { const i0 = Math.round((t + 360 * deg) * SYR); for (let i = 0; i < w * SYR; i++) { const j = (i0 + i) % n; inn[j] -= Math.sin(PI * i / (w * SYR)); if (j < xf) inn[n + j] -= Math.sin(PI * i / (w * SYR)); } }
-    hit(hi, t + 95 * deg + syR() * 0.0002, 0.3 * (0.7 + Math.random() * 0.6), 0.0011, 3100 + cy * 170, 0.8); hit(hi, t + 330 * deg + syR() * 0.0002, 0.24 * (0.7 + Math.random() * 0.6), 0.0011, 3700 + cy * 140, 0.8); // valves closing
-    if (v.di || !eng.carb) hit(hi, t - 60 * deg, v.di ? 0.34 : 0.1, 0.0006, 5200, 1); }
-  syBiq(inn, 'pk', 230, 2.2, 9); syBiq(inn, 'pk', 520, 2.5, 6); syBiq(inn, 'hp', 70); syBiq(inn, 'lp', 1500); syBiq(d, 'pk', 900, 1.4, 5); syBiq(d, 'lp', 2600); syBiq(hi, 'hp', 1800); syBiq(hi, 'lp', 8500);
-  const nz = syNoise(tot / SYR); syBiq(nz, 'bp', 700, 0.6); syRms(inn, 0.16 * v.intake); syRms(d, 0.08); syRms(hi, 0.05 * v.mech);
-  for (let i = 0; i < tot; i++) d[i] += inn[i] + hi[i] + nz[i] * 0.03 * (0.4 + rpm / 3000); return syLoop(d, n, xf);
-}
-// starter motor: gear mesh whine that sags on every compression stroke
-function syStarter(eng, old, slow) {
-  const cpr = eng.order.length / 2, rps = (slow ? 2.05 : old ? 3.0 : 3.6), comps = Math.max(4, Math.round(cpr * rps * 1.6)), dur = comps / (cpr * rps), n = Math.round(dur * SYR), xf = Math.round(0.03 * SYR), d = new Float32Array(n + xf), low = new Float32Array(n + xf); let ph = 0, pm = 0; const teeth = old ? 138 : 164, dep = slow ? 0.4 : 0.24;
-  const jit = Array.from({ length: comps }, () => 0.9 + Math.random() * 0.2);
-  for (let i = 0; i < n + xf; i++) { const t = (i % n) / SYR, c = t * cpr * rps, f = c % 1, j = jit[Math.floor(c) % comps], load = Math.pow(0.5 - 0.5 * Math.cos(2 * PI * Math.pow(f, 1.35)), 1.4) * j, w = rps * (1 + dep * 0.4 - dep * load);
-    ph += w * teeth / SYR; pm += w * (old ? 9 : 31) / SYR * 11; const am = 0.45 + 0.75 * load, s = Math.sin(2 * PI * ph), b = ph * 2 % 2 - 1;
-    d[i] = am * (s * 0.5 + 0.35 * Math.sin(4 * PI * ph + 0.4) + 0.22 * Math.sin(6 * PI * ph) + b * 0.16 + (old ? 0.3 : 0.16) * (((pm % 1) * 2) - 1)) + am * syR() * (old ? 0.2 : 0.12);
-    low[i] = (f < 0.32 ? Math.sin(PI * f / 0.32) : 0) * j * (syR() * 0.6 + 0.8); }
-  syBiq(d, 'bp', old ? 620 : 900, 0.45); syBiq(d, 'pk', old ? 420 : 590, 2, 7); syBiq(d, 'pk', 1900, 1.4, 4); syBiq(d, 'lp', old ? 3200 : 5200); syBiq(low, 'lp', 210); syBiq(low, 'lp', 260); syRms(d, 0.17); syRms(low, 0.13); for (let i = 0; i < d.length; i++) d[i] += low[i]; return syRms(syLoop(d, n, xf), 0.2);
-}
-// tires: rubber sticks and lets go hundreds of times a second – a rough, wandering tone with a hiss of scrubbed rubber
-function syScreech(f0, sec, rough) {
-  const n = Math.round(sec * SYR), xf = Math.round(0.15 * SYR), d = new Float32Array(n + xf), v = [[1, 0.6], [1.07, 0.45], [1.52, 0.3]].map(([r, a]) => ({ r, a, p: Math.random(), w: 0, d: 0 })); let am = 0;
-  for (let i = 0; i < n + xf; i++) { let s = 0; am += 0.0009 * (syR() * 7 - am); v.forEach(o => { o.w += 0.0016 * (syR() * 9 - o.w); o.d += 0.00004 * (syR() * 40 - o.d); o.p += f0 * o.r * (1 + o.w * 0.05 * rough + o.d * 0.09) / SYR; const x = o.p % 1; s += o.a * ((x < 0.82 ? x / 0.82 : (1 - x) / 0.18) * 2 - 1); }); d[i] = s * (0.75 + 0.35 * Math.max(-1.4, Math.min(1.4, am))) + syR() * 0.35 * rough; }
-  syBiq(d, 'hp', f0 * 0.75); syBiq(d, 'pk', f0 * 1.9, 1.2, 5); syBiq(d, 'pk', 2700, 1.5, 4); syBiq(d, 'lp', 5200); return syRms(syLoop(d, n, xf), 0.2);
-}
-function syCrash(hard) {
-  const d = syBuf(hard ? 2.2 : 1.1), th = syNoise(0.5); for (let i = 0; i < th.length; i++) { const t = i / SYR; th[i] = th[i] * Math.exp(-t * 16) + 1.6 * Math.sin(2 * PI * (62 * t + 26 * (1 - Math.exp(-t * 22)) / 22)) * Math.exp(-t * 13); } syBiq(th, 'lp', 480); syAdd(d, syNorm(th), 0, 1);
-  const K = hard ? 26 : 9; for (let k = 0; k < K; k++) { const t = Math.pow(Math.random(), 1.9) * (hard ? 0.55 : 0.2), f = 220 + Math.random() * 1500; syAdd(d, syStrike(0.35, [[f, 0.6, 0.05], [f * 1.61, 0.5, 0.035], [f * 2.43, 0.4, 0.025], [f * 3.9, 0.3, 0.015]], { noise: 1.1, nd: 0.018 }), t, (0.2 + Math.random() * 0.4) * Math.exp(-t * 3)); }
-  const cr = syNoise(hard ? 0.7 : 0.25); let h = 0; for (let i = 0; i < cr.length; i++) { const t = i / SYR; if (Math.random() < 0.006) h = Math.random(); h *= 0.9985; cr[i] *= h * Math.exp(-t * (hard ? 5 : 14)); } syBiq(cr, 'bp', 1500, 0.5); syAdd(d, syNorm(cr), 0.01, 0.75);
-  if (hard) for (let k = 0; k < 34; k++) { const t = 0.12 + Math.pow(Math.random(), 1.4) * 1.5, f = 3200 + Math.random() * 5200; syAdd(d, syStrike(0.12, [[f, 0.5, 0.018], [f * 1.38, 0.3, 0.012]], { noise: 0.15, nd: 0.002 }), t, 0.14 * Math.exp(-t * 1.1)); }
-  return syNorm(d, 0.95);
-}
-// impact gun: motor winds up, hammers land about 24 times a second on a ringing socket, motor winds down. off = breaking a bolt loose, on = running it down
-function syImpact(off) {
-  const T = off ? 0.3 : 0.32, d = syBuf(T + 0.22), mo = syBuf(T + 0.22), hits = off ? [0.015, 0.18] : [0.1, 0.31]; let ph = 0, w = 0;
-  for (let i = 0; i < mo.length; i++) { const t = i / SYR, on = t < T, ham = t > hits[0] && t < hits[1]; w += ((on ? (ham ? 0.62 : 1) : 0) - w) * (on ? 0.0007 : 0.0003); ph += (90 + 560 * w) / SYR; mo[i] = w * (Math.sin(2 * PI * ph) * 0.35 + 0.3 * Math.sin(2 * PI * ph * 2.02) + 0.2 * Math.sin(2 * PI * ph * 5.03) + syR() * 0.3); }
-  syBiq(mo, 'hp', 240); syBiq(mo, 'pk', 1700, 1.2, 6); syAdd(d, syRms(mo, 0.1), 0, 1);
-  for (let t = hits[0]; t < hits[1]; t += 0.040 + Math.random() * 0.004) syAdd(d, syStrike(0.11, [[410, 0.7, 0.01], [1180, 0.8, 0.013], [2260, 0.7, 0.01], [3870, 0.55, 0.007], [5600, 0.35, 0.005]], { noise: 1.5, nd: 0.004, det: 0.012 }), t, 0.33 + Math.random() * 0.09);
-  return syNorm(d, 0.92);
-}
-function syRatchet() { const d = syBuf(0.55); const cl = (t, g) => syAdd(d, syStrike(0.05, [[1900, 0.5, 0.004], [3400, 0.8, 0.0035], [5900, 0.5, 0.0025]], { noise: 0.9, nd: 0.0016, det: 0.03 }), t, g); const t0 = 0.015; for (let k = 0; k < 13; k++) cl(t0 + k * 0.019 + Math.pow(k / 13, 2) * 0.03 + syR() * 0.0015, 0.35 + Math.random() * 0.3); syAdd(d, syStrike(0.12, [[320, 0.5, 0.02], [780, 0.35, 0.013]], { noise: 0.3, nd: 0.008 }), t0 + 0.34, 0.3); return syNorm(d, 0.8); }
-const syMetal = big => { const d = syBuf(big ? 0.9 : 0.5), b = big ? 170 + Math.random() * 60 : 520 + Math.random() * 260; [0, big ? 0.075 : 0.05, big ? 0.13 : 0.082].forEach((t, k) => syAdd(d, syStrike(0.7, [[b, 0.9, big ? 0.07 : 0.03], [b * 2.76, 0.6, big ? 0.05 : 0.03], [b * 5.4, 0.45, 0.03], [b * 8.9, 0.25, 0.018]], { noise: big ? 1 : 0.6, nd: big ? 0.012 : 0.005 }), t + syR() * 0.008, [1, 0.45, 0.2][k])); if (big) syAdd(d, syStrike(0.3, [[74, 1.4, 0.05]], { noise: 0 }), 0, 0.9); return syNorm(d, 0.85); };
-const syPlastic = () => { const d = syBuf(0.25); syAdd(d, syStrike(0.2, [[310, 0.6, 0.016], [870, 0.7, 0.01], [1650, 0.4, 0.006]], { noise: 0.8, nd: 0.005 }), 0, 1); syAdd(d, syStrike(0.1, [[1200, 0.5, 0.006], [2500, 0.4, 0.004]], { noise: 0.8, nd: 0.003 }), 0.045 + Math.random() * 0.02, 0.6); return syNorm(d, 0.7); };
-const syRubber = () => { const d = syNoise(0.3); for (let i = 0; i < d.length; i++) { const t = i / SYR; d[i] = d[i] * Math.exp(-t * 38) * 0.7 + Math.sin(2 * PI * (92 - 60 * t) * t) * Math.exp(-t * 20) * 1.3; } return syNorm(syBiq(d, 'lp', 900), 0.85); };
-function syHood(close) { const d = syBuf(1.1); if (close) { const w = syNoise(0.22); for (let i = 0; i < w.length; i++) w[i] *= Math.pow(i / w.length, 3) * 0.5; syBiq(w, 'lp', 700); syAdd(d, w, 0, 0.8); const t = 0.2; syAdd(d, syStrike(0.6, [[58, 1.6, 0.07], [121, 1.1, 0.06], [247, 0.7, 0.05], [430, 0.5, 0.04], [910, 0.3, 0.025]], { noise: 1, nd: 0.02 }), t, 1); syAdd(d, syStrike(0.12, [[1450, 0.6, 0.01], [2900, 0.6, 0.007], [4700, 0.3, 0.005]], { noise: 0.9, nd: 0.004 }), t + 0.012, 0.6); for (let k = 0; k < 4; k++) syAdd(d, syStrike(0.2, [[260 + k * 70, 0.4, 0.03], [980 + k * 90, 0.25, 0.02]], { noise: 0.3 }), t + 0.05 + k * 0.035, 0.22 / (k + 1)); }
-  else { syAdd(d, syStrike(0.14, [[620, 0.7, 0.014], [1700, 0.7, 0.01], [3300, 0.4, 0.006]], { noise: 1, nd: 0.005 }), 0, 0.8); syAdd(d, syStrike(0.3, [[95, 0.8, 0.05], [240, 0.5, 0.035]], { noise: 0.2 }), 0.01, 0.6); let p = 0; const c = syBuf(0.6); for (let i = 0; i < c.length; i++) { const k = i / c.length, f = 210 + 120 * Math.sin(k * 5) + 20 * syR(); p += f / SYR; c[i] = (((p % 1) < 0.12 ? 1 : 0) + syR() * 0.05) * Math.sin(PI * k); } syBiq(c, 'bp', 1300, 1.4); syAdd(d, syNorm(c), 0.12, 0.13); } return syNorm(d, 0.9); }
-function syCash() { const d = syBuf(1.5); syAdd(d, syStrike(0.12, [[900, 0.5, 0.01], [2100, 0.5, 0.006]], { noise: 0.9, nd: 0.005 }), 0, 0.5); syAdd(d, syStrike(0.12, [[700, 0.5, 0.01], [1800, 0.5, 0.006]], { noise: 0.9, nd: 0.005 }), 0.07, 0.5); syAdd(d, syStrike(1.3, [[2093, 0.9, 0.34], [4190, 0.4, 0.2], [5650, 0.25, 0.14], [8300, 0.12, 0.07]], { noise: 0.2, nd: 0.002, det: 0.001 }), 0.13, 0.62); const s = syNoise(0.24); for (let i = 0; i < s.length; i++) s[i] *= Math.sin(PI * i / s.length); syBiq(s, 'bp', 1700, 0.8); syAdd(d, syNorm(s), 0.18, 0.13); for (let k = 0; k < 7; k++) syAdd(d, syStrike(0.15, [[3600 + Math.random() * 3000, 0.4, 0.03]], { noise: 0.1 }), 0.4 + Math.random() * 0.25, 0.09); syAdd(d, syStrike(0.2, [[150, 1, 0.03], [420, 0.5, 0.02]], { noise: 0.7, nd: 0.01 }), 0.42, 0.4); return syNorm(d, 0.8); }
-// little musical cues, played on something like a struck wrench rather than a synth
 function syNotes(list, dur = 0.5) { const end = Math.max(...list.map(x => x[1])) + dur, d = syBuf(end); list.forEach(([f, t, g = 1]) => syAdd(d, syStrike(dur, [[f, 0.8, dur * 0.3], [f * 2.756, 0.22, dur * 0.12], [f * 5.4, 0.09, dur * 0.05]], { noise: 0.12, nd: 0.002, det: 0.0008 }), t, g)); return syNorm(d, 0.75); }
 function syBeep(f, sec) { const d = syBuf(sec); for (let i = 0; i < d.length; i++) { const t = i / SYR; d[i] = (Math.sin(2 * PI * f * t) + 0.25 * Math.sin(6 * PI * f * t)) * Math.min(1, t * 400) * Math.min(1, (sec - t) * 300); } return syNorm(d, 0.5); }
-function syPop(big) { const d = syNoise(0.3); for (let i = 0; i < d.length; i++) { const t = i / SYR; d[i] = d[i] * Math.exp(-t * (big ? 55 : 95)) + (big ? 1.5 : 0.8) * Math.sin(2 * PI * (big ? 82 : 135) * t) * Math.exp(-t * 34); } syBiq(d, 'pk', 420 + Math.random() * 300, 1.4, 8); syBiq(d, 'lp', big ? 2600 : 3800); return syNorm(d, 0.9); }
-function syAirHiss(sec, fc, fall) { const d = syNoise(sec); for (let i = 0; i < d.length; i++) { const t = i / SYR; d[i] *= Math.min(1, t * 90) * Math.exp(-t * fall) * Math.min(1, (sec - t) * 40); } syBiq(d, 'hp', fc * 0.4); syBiq(d, 'pk', fc, 1.1, 8); return syNorm(d, 0.7); }
-function syBlowoff() { const d = syNoise(0.55); let a = 0; for (let i = 0; i < d.length; i++) { const t = i / SYR, fl = 0.62 + 0.38 * Math.sin(2 * PI * (30 - 18 * t) * t); a += lerp(0.6, 0.12, t / 0.55) * (d[i] - a); d[i] = a * fl * Math.min(1, t * 60) * Math.exp(-t * 6.5); } syBiq(d, 'hp', 500); return syNorm(d, 0.8); }
-function syDrips(sec, rate, f0, f1) { const d = syBuf(sec); for (let k = 0; k < sec * rate; k++) { const t0 = Math.random() * (sec - 0.08), f = f0 + Math.random() * (f1 - f0), g = 0.2 + Math.random() * 0.8, L = 0.02 + Math.random() * 0.04, i0 = Math.round(t0 * SYR); let p = 0; for (let i = 0; i < L * SYR; i++) { const x = i / (L * SYR); p += f * (1 + x * 0.7) / SYR; d[i0 + i] += Math.sin(2 * PI * p) * Math.sin(PI * x) * (1 - x) * g; } } return d; }
-function syGlug(sec) { const d = syDrips(sec, 90, 500, 1500); for (let t = 0.05; t < sec - 0.2; t += 0.21 + Math.random() * 0.05) { const i0 = Math.round(t * SYR); let p = 0; for (let i = 0; i < 0.12 * SYR; i++) { const x = i / (0.12 * SYR); p += (170 + 190 * x) / SYR; d[i0 + i] += Math.sin(2 * PI * p) * Math.sin(PI * x) * 3.4; } } return syRms(d, 0.16); }
-// impulse responses: a hard-walled two-bay garage, and a street with buildings either side
 function syIR(kind) { const g = kind === 'shop', sec = g ? 1.5 : 1.1, mk = () => { const d = syNoise(sec); let a = 0; for (let i = 0; i < d.length; i++) { const t = i / SYR; a += lerp(0.55, 0.09, Math.min(1, t / (sec * 0.7))) * (d[i] - a); d[i] = a * Math.exp(-t * (g ? 4.4 : 6)) * (t < 0.012 ? 0 : 1) * (g ? 0.5 : 0.16); } (g ? [0.011, 0.017, 0.023, 0.031, 0.038, 0.047] : [0.045, 0.068, 0.11, 0.16]).forEach((t, k) => { const j = Math.round((t + Math.random() * 0.003) * SYR); for (let i = 0; i < 24; i++) d[j + i] += syR() * (g ? 0.75 : 0.5) * Math.exp(-k * 0.25) * Math.exp(-i / 9); }); return d; }; return [mk(), mk()]; }
-
-// hydraulic lift: pump motor under load, and the safety latch that clacks past each notch
-function syLift() { const n = Math.round(1.5 * SYR), x = 4000, d = new Float32Array(n + x); let a = 0; for (let i = 0; i < n + x; i++) { const t = (i % n) / SYR; a += 0.08 * (syR() - a); d[i] = 0.5 * Math.sin(2 * PI * 120 * t) + 0.3 * Math.sin(2 * PI * 240 * t + 0.5) + 0.22 * Math.sin(2 * PI * 58 * t) + 0.28 * Math.sin(2 * PI * 870 * t) * (0.7 + 0.3 * Math.sin(2 * PI * 29 * t / 1.5 * 1.5)) + 0.12 * Math.sin(2 * PI * 1740 * t) + a * 1.6; } syBiq(d, 'pk', 420, 1.2, 5); return syRms(syLoop(d, n, x), 0.18); }
-function syFanLoop() { const d = syPink(2.2), n = Math.round(2 * SYR); for (let i = 0; i < d.length; i++) { const t = (i % n) / SYR; d[i] = d[i] * (1 + 0.25 * Math.sin(2 * PI * 46 * t)) + 0.05 * Math.sin(2 * PI * 322 * t) + 0.03 * Math.sin(2 * PI * 138 * t); } syBiq(d, 'pk', 520, 0.8, 5); syBiq(d, 'lp', 2600); return syRms(syLoop(d, n, d.length - n), 0.18); }
-function syPumpPrime() { const d = syBuf(1.9); let p = 0, a = 0; for (let i = 0; i < d.length; i++) { const t = i / SYR, w = Math.min(1, t * 9) * (t > 1.65 ? Math.max(0, 1 - (t - 1.65) * 5) : 1); p += (120 + 330 * w) / SYR; a += 0.2 * (syR() - a); d[i] = w * (0.4 * Math.sin(2 * PI * p) + 0.3 * Math.sin(4 * PI * p + 1) + 0.14 * Math.sin(10 * PI * p) + a * 0.35); } syBiq(d, 'bp', 700, 0.5); return syNorm(d, 0.6); }
-function syScrape() { const n = Math.round(1.6 * SYR), x = 5000, d = new Float32Array(n + x); let g = 0; for (let i = 0; i < n + x; i++) { if (Math.random() < 0.004) g = 0.5 + Math.random(); g *= 0.9992; d[i] = syR() * (0.35 + g); } syBiq(d, 'pk', 1150, 3, 13); syBiq(d, 'pk', 2350, 4, 11); syBiq(d, 'pk', 3650, 4, 8); syBiq(d, 'hp', 420); return syRms(syLoop(d, n, x), 0.18); }
-function syGrowl() { const n = Math.round(1.5 * SYR), x = 4000, d = new Float32Array(n + x); for (let i = 0; i < n + x; i++) { const t = (i % n) / SYR; d[i] = syR() * Math.pow(0.5 + 0.5 * Math.sin(2 * PI * 38 * t), 2) * (0.7 + 0.3 * Math.sin(2 * PI * 6 * t)); } syBiq(d, 'bp', 780, 1.6); syBiq(d, 'pk', 1900, 2, 6); return syRms(syLoop(d, n, x), 0.18); }
-// once per crank turn, at 600 rpm: a loose rod bearing
-function syKnock() { const n = SYR, d = new Float32Array(n + 2000); for (let k = 0; k < 10; k++) { const s = syStrike(0.09, [[96, 1, 0.022], [212, 0.8, 0.016], [640, 0.5, 0.009], [1480, 0.35, 0.005]], { noise: 0.5, nd: 0.004 }); syAdd(d, s, k / 10, 0.8 + Math.random() * 0.4); syAdd(d, s, k / 10 + 0.017, 0.3); } return syRms(syLoop(d, n, 1500), 0.16); }
-function syTick(rate, f, g) { const n = SYR, d = new Float32Array(n + 1500); for (let k = 0; k < rate; k++) syAdd(d, syStrike(0.03, [[f, 0.7, 0.003], [f * 1.7, 0.4, 0.002]], { noise: 0.7, nd: 0.0015 }), k / rate + syR() * 0.0006, 0.6 + Math.random() * 0.5); const nz = syNoise(d.length / SYR); syBiq(nz, 'lp', 500); for (let i = 0; i < d.length; i++) d[i] += nz[i] * g; return syRms(syLoop(d, n, 1200), 0.12); }
-function syRattle() { const d = syBuf(2.4); for (let t = 0; t < 2.3; t += 0.012 + Math.random() * 0.02) syAdd(d, syStrike(0.05, [[1500 + Math.random() * 900, 0.6, 0.006], [3300 + Math.random() * 1200, 0.5, 0.004]], { noise: 0.8, nd: 0.003 }), t, (0.4 + Math.random() * 0.6) * Math.min(1, (2.4 - t) * 1.2)); return syNorm(d, 0.7); }
-function sySqueal() { const n = Math.round(2 * SYR), x = 6000, d = new Float32Array(n + x); let p = 0, j = 0; for (let i = 0; i < n + x; i++) { const t = (i % n) / SYR; j += 0.002 * (syR() * 5 - j); p += (1960 + 90 * Math.sin(2 * PI * 11 * t) + 240 * j) / SYR; const g = 0.55 + 0.45 * Math.sin(2 * PI * 11 * t + 1); d[i] = g * (Math.sin(2 * PI * p) + 0.45 * Math.sin(4 * PI * p) + 0.25 * Math.sin(6 * PI * p)) + syR() * 0.07; } return syRms(syLoop(d, n, x), 0.16); }
-const syTread = () => { const n = Math.round(1.5 * SYR), x = 4000, d = new Float32Array(n + x); for (let i = 0; i < n + x; i++) { const t = (i % n) / SYR; d[i] = Math.sin(2 * PI * 220 * t + 1.4 * Math.sin(2 * PI * 18 * t)) * 0.5 + 0.3 * Math.sin(2 * PI * 330 * t + 2 * Math.sin(2 * PI * 12 * t)) + syR() * 0.8; } syBiq(d, 'bp', 280, 0.8); return syRms(syLoop(d, n, x), 0.16); };
-const syAmbient = () => { const n = Math.round(6 * SYR), d = syPink(6.5); for (let i = 0; i < d.length; i++) { const t = (i % n) / SYR; d[i] = d[i] * (0.8 + 0.2 * Math.sin(2 * PI * t / 3)) + 0.02 * Math.sin(2 * PI * 120 * t) + 0.012 * Math.sin(2 * PI * 60 * t); } syBiq(d, 'lp', 420); syBiq(d, 'hp', 40); return syRms(syLoop(d, n, d.length - n), 0.14); };
-const syCity = () => { const n = Math.round(6 * SYR), d = syPink(6.5); for (let i = 0; i < d.length; i++) { const t = (i % n) / SYR; d[i] *= 0.7 + 0.3 * Math.sin(2 * PI * t / 6) * Math.sin(2 * PI * t / 2); } syBiq(d, 'lp', 700); syBiq(d, 'hp', 60); return syRms(syLoop(d, n, d.length - n), 0.14); };
-function syBird() { const d = syBuf(0.9); let t0 = 0.02; const base = 2600 + Math.random() * 1500, k = 3 + Math.floor(Math.random() * 4); for (let j = 0; j < k; j++) { const L = 0.05 + Math.random() * 0.06, up = Math.random() < 0.5 ? 1 : -1; let p = 0; const i0 = Math.round(t0 * SYR); for (let i = 0; i < L * SYR; i++) { const x = i / (L * SYR); p += (base + up * 900 * x + 200 * Math.sin(x * 40)) / SYR; if (i0 + i < d.length) d[i0 + i] += Math.sin(2 * PI * p) * Math.sin(PI * x); } t0 += L + 0.03 + Math.random() * 0.05; } return syNorm(d, 0.5); }
-function syPassBy() { const d = syPink(5); for (let i = 0; i < d.length; i++) { const t = i / SYR, e = Math.exp(-Math.pow((t - 2.3) / 0.85, 2)); d[i] = d[i] * e + 0.06 * Math.sin(2 * PI * (70 - 9 * Math.atan((t - 2.3) * 3)) * t) * e; } syBiq(d, 'lp', 900); return syNorm(d, 0.6); }
-function syCone() { const d = syBuf(0.5); syAdd(d, syStrike(0.2, [[190, 1, 0.025], [410, 0.6, 0.014], [820, 0.3, 0.008]], { noise: 0.9, nd: 0.006 }), 0, 1); syAdd(d, syStrike(0.15, [[240, 0.6, 0.02], [600, 0.4, 0.01]], { noise: 0.6, nd: 0.005 }), 0.16, 0.45); syAdd(d, syStrike(0.1, [[260, 0.6, 0.015]], { noise: 0.6, nd: 0.004 }), 0.29, 0.25); return syNorm(d, 0.85); }
-function syPaper() { const d = syNoise(0.32); let g = 0; for (let i = 0; i < d.length; i++) { const x = i / d.length; if (Math.random() < 0.01) g = Math.random(); g *= 0.997; d[i] *= (0.25 + g) * Math.sin(PI * x); } syBiq(d, 'bp', 3200, 0.6); return syNorm(d, 0.5); }
-function syClick(f) { return syNorm(syStrike(0.05, [[f, 0.7, 0.004], [f * 2.3, 0.4, 0.0025]], { noise: 0.6, nd: 0.0015 }), 0.5); }
-// every one-shot and loop by name: [generator, arguments, how many random variants]
 const SYFX = {
-  impOff: ['syImpact', [true], 3], impOn: ['syImpact', [false], 3], ratchet: ['syRatchet', [], 3], big: ['syMetal', [true], 3], small: ['syMetal', [false], 4], plastic: ['syPlastic', [], 3], rubber: ['syRubber', [], 2],
-  hoodOpen: ['syHood', [false], 1], hoodShut: ['syHood', [true], 1], cash: ['syCash', [], 1], popBig: ['syPop', [true], 3], popSm: ['syPop', [false], 4], bov: ['syBlowoff', [], 1], hiss: ['syAirHiss', [1.2, 5200, 0.6], 1], puff: ['syAirHiss', [0.5, 3000, 9], 1],
-  glug: ['syGlug', [2.1], 1], crashHard: ['syCrash', [true], 2], crash: ['syCrash', [false], 3], cone: ['syCone', [], 2], prime: ['syPumpPrime', [], 1], rattle: ['syRattle', [], 1], bird: ['syBird', [], 4], passby: ['syPassBy', [], 1], paper: ['syPaper', [], 2],
-  click: ['syClick', [1700], 1], tab: ['syClick', [950], 1], relay: ['syClick', [2600], 1], beep: ['syBeep', [1980, 0.07], 1], beepLo: ['syBeep', [660, 0.22], 1], beepGo: ['syBeep', [1320, 0.55], 1], buzz: ['syBeep', [185, 0.18], 1],
-  chime: ['syNotes', [[[659, 0], [880, 0.11]], 0.7], 1], win: ['syNotes', [[[523, 0], [659, 0.09], [784, 0.18], [1047, 0.29, 1.2]], 0.9], 1], level: ['syNotes', [[[392, 0], [523, 0.1], [659, 0.2], [784, 0.3], [1047, 0.42, 1.2], [1319, 0.42, 0.8]], 1.2], 1], sad: ['syNotes', [[[392, 0], [311, 0.2]], 0.7], 1], point: ['syNotes', [[[1047, 0]], 0.3], 1], warn: ['syNotes', [[[880, 0], [698, 0.18]], 0.6], 1],
-  Lscr: ['syScreech', [820, 3, 1], 1], Lskid: ['syScreech', [410, 3, 2.2], 1], Llift: ['syLift', [], 1], Lfan: ['syFanLoop', [], 1], Lscrape: ['syScrape', [], 1], Lgrowl: ['syGrowl', [], 1], Lknock: ['syKnock', [], 1], Ltick: ['syTick', [9, 2300, 0.05], 1], Linj: ['syTick', [6, 3400, 0.04], 1], Lwhir: ['syFanLoop', [], 1], Lsq: ['sySqueal', [], 1], Ltread: ['syTread', [], 1], Lamb: ['syAmbient', [], 1], Lcity: ['syCity', [], 1], Ldrain: ['syDrips', [2.4, 230, 700, 2500], 1],
+  beep: () => syBeep(1980, 0.07), beepLo: () => syBeep(660, 0.22), beepGo: () => syBeep(1320, 0.55), buzz: () => syBeep(185, 0.18),
+  chime: () => syNotes([[659, 0], [880, 0.11]], 0.7), win: () => syNotes([[523, 0], [659, 0.09], [784, 0.18], [1047, 0.29, 1.2]], 0.9), level: () => syNotes([[392, 0], [523, 0.1], [659, 0.2], [784, 0.3], [1047, 0.42, 1.2], [1319, 0.42, 0.8]], 1.2),
+  sad: () => syNotes([[392, 0], [311, 0.2]], 0.7), warn: () => syNotes([[880, 0], [698, 0.18]], 0.6),
 };
-const SYFN = { syBuf, syR, syNorm, syRms, syBiq, syNoise, syPink, syAdd, syLoop, syStrike, syExhaust, syMech, syStarter, syScreech, syCrash, syImpact, syRatchet, syMetal, syPlastic, syRubber, syHood, syCash, syNotes, syBeep, syPop, syAirHiss, syBlowoff, syDrips, syGlug, syIR, syLift, syFanLoop, syPumpPrime, syScrape, syGrowl, syKnock, syTick, syRattle, sySqueal, syTread, syAmbient, syCity, syBird, syPassBy, syCone, syPaper, syClick };
 
-// ---------- audio: buses, the engine rig, loops and one-shots ----------
+// ---------- audio: recordings of real engines, tires and tools, played back at the speed of the car ----------
+// Every car has its own file (snd/<car>.js): the engine at idle and at about nine speeds, once pulling and once coasting. Each loop is a whole number
+// of engine cycles, starts at the same crank angle and is started at the same instant, so the loops stay in step and blend into one engine.
+// What each car's exhaust does besides: pops when you lift, a turbo, straight-cut gears, how fast its starter turns.
+const CARSND = {
+  mustang: { vol: 1, crank: 1.02 }, gt3: { vol: 1.2, pops: 1, gear: 1, crank: 1.1 }, zr1: { vol: 1.1, pops: 0.7, turbo: 1, crank: 1.12 }, camaro: { vol: 1.08, pops: 0.6, crank: 1 },
+  c4: { vol: 0.98, crank: 0.96 }, nova: { vol: 1.12, pops: 0.35, crank: 0.88 }, mustang2: { vol: 0.95, crank: 0.9 }, firebird: { vol: 1.06, pops: 0.35, crank: 1 }, f150: { vol: 0.95, crank: 0.9 },
+  previa: { vol: 0.86, crank: 1.08 }, miata: { vol: 0.98, pops: 0.25, crank: 1.12 }, p911: { vol: 1.02, pops: 0.4, crank: 1.08 }, gt3rs: { vol: 1.12, pops: 0.9, crank: 1.14 },
+};
+const SNDSRC = k => import('./snd/' + k + '.js');
 const AU = (() => {
-  let ctx = null, ready = false, master, cab, L = {}, bus = {}, rig = null, pend = null, want = '', crankBuf = null, crankKey = '', wk = null, wkFail = false, jobs = new Map(), jid = 0;
-  const FX = {}, st = { rpm: 0, load: 0, flare: 0, spool: 0, prevLoad: 0, popT: 0, popN: 0, clickT: 0, latch: 0, prevKey: 'off', prevRun: false, amb: 14, nail: 0, chk: 0, lim: 0, stopT: 9, lastH: 0, uiT: 0 };
-  // ----- rendering happens in a worker so the game never hitches; if the page may not start one, it is done in small slices here -----
-  const PRE = 'const PI = Math.PI, SYR = 44100, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;\n';
-  function getWorker() {
-    if (wk || wkFail) return wk;
-    try {
-      const src = PRE + Object.entries(SYFN).map(([k, f]) => `const ${k} = ${f.toString()};`).join('\n') + `\nconst F = { ${Object.keys(SYFN).join(', ')} };\nonmessage = e => { const { id, fn, args } = e.data, r = F[fn](...args), a = Array.isArray(r) ? (r[0] === r[1] ? [r[0]] : r) : [r]; postMessage({ id, a }, a.map(x => x.buffer)); };`;
-      wk = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-      wk.onmessage = e => { const j = jobs.get(e.data.id); if (j) { jobs.delete(e.data.id); j.res(e.data.a); } };
-      wk.onerror = () => { wkFail = true; wk = null; const l = [...jobs.values()]; jobs.clear(); l.forEach(j => local(j)); };
-    } catch (e) { wkFail = true; wk = null; }
-    return wk;
+  let ctx = null, ready = false, master, cab, L = {}, bus = {}, rig = null, pend = '', held = null, tone = null, retry = 0;
+  const FX = {}, BANK = {}, st = { rpm: 0, load: 0, flare: 0, spool: 0, prevLoad: 0, popT: 0, popN: 0, clickT: 0, latch: 0, prevKey: 'off', prevRun: false, amb: 14, nail: 0, chk: 0, lim: 0, stopT: 9, lastH: 0, uiT: 0, absT: 0, misK: '' };
+  // ----- files: an MP3 with a click at the front, so any padding a browser's decoder adds can be measured and skipped -----
+  function decode(b64) {
+    const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, oc = new OC(1, 1, SYR);
+    return new Promise((ok, no) => { const p = oc.decodeAudioData(u.buffer, ok, no); if (p && p.catch) p.catch(no); }).then(b => { const x = b.getChannelData(0); let m = 0, at = 0; for (let i = 0; i < SYR * 0.16; i++) { const a = Math.abs(x[i]); if (a > m) { m = a; at = i; } } return { x, off: at - Math.round(0.05 * SYR) }; });
   }
-  let q = Promise.resolve();
-  const local = j => { q = q.then(() => new Promise(r => setTimeout(() => { let a = []; try { const o = SYFN[j.fn](...j.args); a = Array.isArray(o) ? (o[0] === o[1] ? [o[0]] : o) : [o]; } catch (e) { } j.res(a); r(); }, 12))); };
-  function render(fn, args) { return new Promise(res => { const j = { fn, args, res }; const w = getWorker(); if (!w) return local(j); const id = ++jid; jobs.set(id, j); try { w.postMessage({ id, fn, args }); } catch (e) { jobs.delete(id); local(j); } }); }
-  const toBuf = a => { const b = ctx.createBuffer(a.length, a[0].length, SYR); a.forEach((d, i) => b.copyToChannel(d, i)); return b; };
-  let fxStarted = false;
+  const mkBuf = a => { const b = new AudioBuffer({ length: a.length, sampleRate: SYR, numberOfChannels: 1 }); b.copyToChannel(a, 0); return b; };
+  const cut = (d, s, n) => { const o = new Float32Array(n), a = Math.max(0, s + d.off); o.set(d.x.subarray(a, Math.min(d.x.length, a + n))); return mkBuf(o); };
+  let fxP = null;
+  function loadFx(n = 0) { fxP = SNDSRC('fx').then(f => decode(f.d).then(d => { for (const k in f.m) { FX[k] = f.m[k].map(([s, l]) => cut(d, s, l)); if (k[0] === 'L' && ready) startLoop(k); } })).catch(() => { if (n < 4) setTimeout(() => loadFx(n + 1), 1500 * (n + 1)); }); }
+  function loadBank(veh) { return BANK[veh] || (BANK[veh] = SNDSRC(veh).then(f => decode(f.d).then(d => f.m.map(([k, rpm, s, n, c]) => ({ k, rpm, c, buf: cut(d, s, n) })))).catch(e => { delete BANK[veh]; throw e; })); }
   function prepare() { // called at boot, before any click: sounds are ready by the time the browser lets us play them
-    if (fxStarted) return; fxStarted = true;
-    for (const k in SYFX) { const [fn, args, n] = SYFX[k]; FX[k] = { raw: [], buf: [] }; for (let i = 0; i < n; i++) render(fn, args).then(a => { if (!a.length) return; FX[k].raw.push(a); if (ctx) { FX[k].buf.push(toBuf(a)); if (k[0] === 'L') startLoop(k); } }); }
+    if (fxP) return; for (const k in SYFX) FX[k] = [mkBuf(SYFX[k]())]; loadFx();
   }
   // ----- graph -----
-  const filt = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  const filt = (type, f, q = 0.7, g = 0) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
   const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
   const vol = k => { const v = G.vol || {}; return v[k] == null ? { master: 0.9, engine: 0.85, tools: 0.8, amb: 0.6, ui: 0.7 }[k] : v[k]; };
-  const LOOPS = { Lscr: ['road', 'hp', 300], Lskid: ['road', 'hp', 180], Llift: ['tools'], Lfan: ['car', 'lp', 1500], Lscrape: ['road'], Lgrowl: ['car'], Lknock: ['car', 'lp', 2200], Lsq: ['car'], Ltread: ['road', 'lp', 900], Lamb: ['amb'], Lcity: ['amb'], Ldrain: ['tools'] };
+  const LOOPS = { Lcrank: ['car'], Lsqueal: ['road'], Lskid: ['road'], Lspin: ['road'], Lroad: ['road', 'lowpass', 900], Lwind: ['road', 'lowpass', 1400], Lscrape: ['road'], Llift: ['tools'], Lfan: ['car'], Lgrowl: ['car'], Lknock: ['car'], Lsq: ['car'], Lamb: ['amb'], Lcity: ['amb'], Ldrain: ['tools'] };
   function startLoop(k) {
-    const d = LOOPS[k]; if (!d || L[k] || !FX[k].buf[0]) return; const s = ctx.createBufferSource(); s.buffer = FX[k].buf[0]; s.loop = true; const g = gain(0, bus[d[0]]); let n = s, f = null;
-    if (d[1]) { f = filt({ hp: 'highpass', lp: 'lowpass' }[d[1]], d[2]); s.connect(f); n = f; } n.connect(g); s.start(); L[k] = { s, g, f };
+    const d = LOOPS[k]; if (!d || L[k] || !FX[k]) return; const s = ctx.createBufferSource(), g = gain(0, bus[d[0]]); s.buffer = FX[k][0]; s.loop = true; let f = null;
+    if (d[1]) { f = filt(d[1], d[2], 0.5); s.connect(f); f.connect(g); } else s.connect(g); s.start(0, Math.random() * s.buffer.duration * 0.9); L[k] = { s, g, f };
   }
-  function noiseLoop(k, b, type, f, q) { const s = ctx.createBufferSource(), a = syPink(4), n = 3.8 * SYR | 0; s.buffer = toBuf([syRms(syLoop(a, n, a.length - n), 0.16)]); s.loop = true; const fl = filt(type, f, q), g = gain(0, bus[b]); s.connect(fl); fl.connect(g); s.start(); L[k] = { s, g, f: fl }; }
   function init() {
     if (ctx) return;
     try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); } catch (e) { return; }
-    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.18; lim.connect(ctx.destination);
+    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.18; lim.connect(ctx.destination);
     master = gain(G.sound ? vol('master') : 0, lim);
     bus.engine = gain(vol('engine'), master); bus.tools = gain(vol('tools'), master); bus.amb = gain(vol('amb'), master); bus.ui = gain(vol('ui'), master);
-    cab = filt('lowpass', 19000, 0.5); const cg = gain(1, bus.engine); cab.connect(cg); bus.car = cab; bus.road = gain(1, cab);
-    // rooms
-    [['shop', 0.3], ['street', 0]].forEach(([k, g0]) => { const c = ctx.createConvolver(); c.normalize = true; const s = gain(g0); s.connect(c); c.connect(master); bus['rv_' + k] = s; render('syIR', [k]).then(a => { if (a.length === 2) c.buffer = toBuf(a); }); });
+    cab = filt('lowpass', 19000, 0.5); cab.connect(bus.engine); bus.car = cab; bus.road = gain(1, cab);
+    // the shop's walls and the street outside
+    [['shop', 0.3], ['street', 0]].forEach(([k, g0]) => { const c = ctx.createConvolver(), s = gain(g0), ir = syIR(k), b = ctx.createBuffer(2, ir[0].length, SYR); ir.forEach((d, i) => b.copyToChannel(d, i)); c.buffer = b; s.connect(c); c.connect(master); bus['rv_' + k] = s; });
     bus.engine.connect(bus.rv_shop); bus.engine.connect(bus.rv_street); bus.tools.connect(bus.rv_shop);
-    noiseLoop('road', 'road', 'lowpass', 300, 0.4); noiseLoop('wind', 'road', 'bandpass', 620, 0.35); noiseLoop('steam', 'car', 'bandpass', 2600, 0.7); noiseLoop('air', 'car', 'lowpass', 800, 0.5);
-    // whines: turbo, straight-cut gears, alternator
-    ['turbo', 'gear', 'alt'].forEach((k, i) => { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = gain(0, bus.car), f = filt('lowpass', [9000, 3800, 6000][i]); o.type = ['sine', 'sawtooth', 'triangle'][i]; o2.type = 'sine'; o2.detune.value = [18, 702, 9][i]; const g2 = gain([0.6, 0.5, 0.3][i], f); o.connect(f); o2.connect(g2); f.connect(g); o.start(); o2.start(); L[k] = { o, o2, g }; });
-    prepare(); for (const k in FX) { FX[k].buf = FX[k].raw.map(toBuf); if (k[0] === 'L') startLoop(k); }
-    ready = true;
+    // two sounds with a pitch that has to follow the car: turbine and race gearbox
+    ['turbo', 'gear'].forEach((k, i) => { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = gain(0, bus.car), f = filt('lowpass', [9000, 3000][i]); o.type = ['sine', 'triangle'][i]; o2.type = 'sine'; o2.detune.value = [23, 702][i]; const g2 = gain([0.6, 0.5][i], f); o.connect(f); o2.connect(g2); f.connect(g); o.start(); o2.start(); L[k] = { o, o2, g }; });
+    prepare(); ready = true; for (const k in FX) if (k[0] === 'L') startLoop(k);
   }
-  // ----- engine rig: loops of the same engine at ~9 speeds, coasting and pulling, all started on the same instant so they stay in step -----
-  const engSpec = () => { const bank = {}; ENG.firing.forEach(c => bank[c] = 0); if (EI.banks.length > 1) EI.banks[1].cyls.forEach(c => bank[c] = 1); return { order: ENG.firing.slice(), bank, carb: VS.fuel === 'carb' }; };
-  const redOf = () => (typeof DRV !== 'undefined' && DRV[G.veh] || { red: 6500 }).red;
-  function misKey() { let m = []; try { for (let c = 1; c <= VS.cyl; c++) m.push(G.engine === 'running' ? S.mis[c - 1] : cylMis(c)); } catch (e) { m = Array(VS.cyl).fill(0); } return m.map(x => Math.round(clamp(x || 0, 0, 1) * 3) / 3); }
-  async function buildRig(key, veh, mis) {
-    const v0 = VOICE[veh] || VOICE.mustang, v = key.includes('+') ? { ...v0, open: Math.min(0.9, v0.open + 0.35), muf: v0.muf * 1.8, rasp: v0.rasp * 1.3, x: v0.x * 0.5, pops: Math.max(0.8, v0.pops || 0) } : v0, eng = engSpec(), red = redOf(), pts = [], mp = []; for (let r = 660; r < red * 1.05; r *= 1.37) pts.push(Math.round(r)); pts.push(Math.round(red * 1.03)); for (let r = 760; r < red; r *= 1.85) mp.push(Math.round(r));
-    const R = { key, veh, v, pts, mp, red, ex: [], mech: [] }; const jobsL = [];
-    pts.forEach((r, i) => [0, 1].forEach(l => jobsL.push(render('syExhaust', [v, eng, r, l, mis, r < 1300 ? 2.6 : 1.3]).then(a => { R.ex[i * 2 + l] = a.map(d => syRms(d, 0.17)); })))); mp.forEach((r, i) => jobsL.push(render('syMech', [v, eng, r, r < 1200 ? 2 : 1.2]).then(a => { R.mech[i] = [syRms(a[0], 0.12)]; })));
-    await Promise.all(jobsL); return R;
+  // ----- the engine -----
+  const redOf = () => (DRV[G.veh] || DRV.mustang).red;
+  const misNow = () => { const o = []; for (let c = 1; c <= VS.cyl; c++) o.push(G.engine === 'running' ? S.mis[c - 1] : 0); return o.map(x => Math.round(clamp(x || 0, 0, 1) * 3) / 3); };
+  const CYC = 8, CN = 1024; // a level curve eight engine cycles long: every cylinder a little different each time round, and a hole where one is dead
+  function beatBuf(mis) {
+    const n = VS.cyl, a = new Float32Array(CYC * CN), at = ENG.firing.map(c => mis[c - 1] || 0);
+    for (let k = 0; k < CYC * n; k++) { const m = at[k % n], v = 1 + (Math.random() - 0.5) * 0.07 - m * 0.88, w = CN / n; for (let i = 0; i < w; i++) a[Math.round(k * w + i) % a.length] = v; }
+    const o = new Float32Array(a.length), r = Math.round(CN / n * 0.3); let s = 0; for (let i = -r; i <= r; i++) s += a[(i + a.length) % a.length]; for (let i = 0; i < a.length; i++) { o[i] = s / (2 * r + 1); s += a[(i + r + 1) % a.length] - a[(i - r + a.length) % a.length]; } return mkBuf(o);
   }
-  function startRig(R) {
-    const t = ctx.currentTime + 0.03, out = gain(0, bus.car), mout = gain(0, bus.car), mk = (a, rpm, to) => { const s = ctx.createBufferSource(); s.buffer = toBuf(a); s.loop = true; const g = gain(0, to); s.connect(g); s.playbackRate.value = 1; s.start(t); return { s, g, rpm }; };
-    R.out = out; R.mout = mout; R.exN = R.ex.map((a, i) => mk(a, R.pts[i >> 1], out)); R.meN = R.mech.map((a, i) => mk(a, R.mp[i], mout)); R.ex = R.mech = null;
-    if (rig) { const o = rig; o.out.gain.setTargetAtTime(0, ctx.currentTime, 0.06); o.mout.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => [...o.exN, ...o.meN].forEach(n => { try { n.s.stop(); n.s.disconnect(); n.g.disconnect(); } catch (e) { } }), 600); } rig = R;
+  const BEAT = 120 * SYR / CN; // the engine speed at which that curve plays at its natural rate
+  function startRig(veh, bank) {
+    const t = ctx.currentTime + 0.04, r0 = Math.max(180, st.rpm), src = (b, rpm, to) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.connect(to); s.playbackRate.value = r0 / rpm; s.start(t); return s; };
+    const c = CARSND[veh] || CARSND.mustang, out = gain(0, bus.car), body = filt('peaking', 190, 0.8), top = filt('highshelf', 1500), pulse = gain(0, body), mout = gain(0, bus.car), R = { veh, c, out, body, top, pulse, mout, red: redOf(), on: [], off: [], all: [] };
+    body.connect(top); top.connect(out);
+    bank.forEach(b => { const to = b.k === 3 ? mout : pulse, g = gain(b.k === 3 ? 1 : 0, to), o = { rpm: b.rpm, g, s: src(b.buf, b.rpm, g) }; R.all.push(o); if (b.k === 2) { R.on.push(o); const g2 = gain(0, to), p = { rpm: b.rpm, g: g2, s: o.s }; o.s.connect(g2); R.off.push(p); } else if (b.k === 1) R.on.push(o); else if (b.k === 0) R.off.push(o); });
+    const bg = gain(1, pulse.gain), bs = src(beatBuf(misNow()), BEAT, bg); R.beat = { rpm: BEAT, s: bs, g: bg }; R.all.push(R.beat); R.t0 = t; st.misK = misNow().join();
+    drop(); rig = R; tune();
   }
-  function checkRig() { // keeps the rendered engine matched to the car in the bay and to which cylinders are dead
-    if (!G.job || !VS || !ENG) return; const mis = misKey(), tn = tuned(), key = G.veh + (tn && tn.exh ? '+' : '') + ':' + mis.map(x => Math.round(x * 3)).join('');
-    if (key !== want && !pend) { want = key; pend = key; buildRig(key, G.veh, mis).then(R => { pend = null; if (R.veh !== G.veh) return; if (ready) startRig(R); else held = R; }).catch(() => { pend = null; }); }
-    const old = /nova|mustang2|f150|c4/.test(G.veh); const v = G.engine !== 'running' && powered() ? crankVoltage() : 12, slow = v < 10.3, ck = G.veh + (slow ? 's' : 'n'); if (ck !== crankKey) { crankKey = ck; const e = engSpec(); render('syStarter', [e, old, slow]).then(a => { if (ck === crankKey) { crankBuf = a; if (ready) startCrank(); } }); }
+  function drop() { if (!rig) return; const o = rig; rig = null; o.out.gain.setTargetAtTime(0, ctx.currentTime, 0.06); o.mout.gain.setTargetAtTime(0, ctx.currentTime, 0.06); setTimeout(() => { o.all.forEach(n => { try { n.s.stop(); n.s.disconnect(); n.g.disconnect(); } catch (e) { } }); o.out.disconnect(); o.mout.disconnect(); }, 600); }
+  function tune() { if (!rig) return; const tn = tuned(), sp = !!(tn && tn.exh); rig.sport = sp; rig.body.gain.value = sp ? 3.5 : 0; rig.top.gain.value = sp ? 5.5 : 0; }
+  function checkRig() { // keeps the engine you hear matched to the car in the bay and to which cylinders are dead
+    if (!G.job || !VS || !ENG) { if (rig && !G.job) drop(); return; }
+    if (rig && rig.veh === G.veh) {
+      tune(); const k = misNow().join(); if (k !== st.misK) { st.misK = k; const t = ctx.currentTime + 0.03, c0 = rig.beat, g = gain(0, rig.pulse.gain), s = ctx.createBufferSource(); s.buffer = beatBuf(misNow()); s.loop = true; s.connect(g); const r = Math.max(180, st.rpm); s.playbackRate.value = r / BEAT; s.start(t); g.gain.setTargetAtTime(1, t, 0.03); c0.g.gain.setTargetAtTime(0, t, 0.03); setTimeout(() => { try { c0.s.stop(); c0.g.disconnect(); } catch (e) { } }, 400); rig.all = rig.all.filter(x => x !== c0); rig.beat = { rpm: BEAT, s, g }; rig.all.push(rig.beat); }
+      return;
+    }
+    const v = G.veh; if (pend === v || performance.now() < retry) return; pend = v; loadBank(v).then(b => { pend = ''; if (G.veh !== v || !G.job) return; if (ready) startRig(v, b); else held = [v, b]; const k = Object.keys(BANK); if (k.length > 4) delete BANK[k.find(x => x !== v)]; }).catch(() => { pend = ''; retry = performance.now() + 2500; });
   }
-  let held = null;
-  function startCrank() { if (!crankBuf) return; if (L.crank) { try { L.crank.s.stop(); } catch (e) { } } const s = ctx.createBufferSource(); s.buffer = toBuf(crankBuf); s.loop = true; const g = gain(0, bus.car); s.connect(g); s.start(); L.crank = { s, g }; crankBuf = null; }
   const set = (l, v, k = 0.08) => { if (l) l.g.gain.setTargetAtTime(v, ctx.currentTime, k); };
   const rate = (l, v, k = 0.05) => { if (l) l.s.playbackRate.setTargetAtTime(v, ctx.currentTime, k); };
-  function fx(k, v = 0.5, r = 1, to = 'tools') { if (!ready || !FX[k]) return null; const b = FX[k].buf; if (!b.length) return null; const s = ctx.createBufferSource(); s.buffer = b[Math.floor(Math.random() * b.length)]; s.playbackRate.value = r; const g = gain(v, bus[to] || bus.tools); s.connect(g); s.start(); return { s, g }; }
-  const vary = (a, b) => a + Math.random() * (b - a);
+  function fx(k, v = 0.5, r = 1, to = 'tools') { if (!ready || !FX[k]) return null; const b = FX[k], s = ctx.createBufferSource(); let i = Math.floor(Math.random() * b.length); if (b.length > 1 && i === b.last) i = (i + 1) % b.length; b.last = i; s.buffer = b[i]; s.playbackRate.value = r; const g = gain(v, bus[to] || bus.tools); s.connect(g); s.start(); return { s, g }; }
+  let gunN = null; const solo = (k, v, r) => { if (gunN) { gunN.g.gain.setTargetAtTime(0, ctx.currentTime, 0.012); } gunN = fx(k, v, r); }; // one tool in your hand, one sound at a time
+  const vary = (a, b) => a + Math.random() * (b - a), HP = Math.PI / 2;
   function update(dt) {
-    st.chk -= dt; if (st.chk <= 0) { st.chk = 0.4; checkRig(); }
+    st.chk -= dt; if (st.chk <= 0) { st.chk = 0.25; checkRig(); }
     if (!ready || ctx.state !== 'running') return;
-    if (held) { startRig(held); held = null; } if (crankBuf) startCrank();
-    const run = G.engine === 'running', dv = S.drv, now = ctx.currentTime, inside = D.on && D.cam === 2, red = rig ? rig.red : 6500, V0 = rig ? rig.v : VOICE.mustang;
-    // key: relays click, the fuel pump primes
-    if (G.key !== st.prevKey) { if (st.prevKey === 'off' && powered()) { fx('relay', 0.22, 1, 'car'); if (!isCarb() && !run && fuelOK()) fx('prime', 0.08, 1, 'car'); } else if (G.key === 'off') fx('relay', 0.16, 0.85, 'car'); st.prevKey = G.key; }
-    if (run && !st.prevRun) { st.flare = 1; st.rpm = Math.max(st.rpm, 500); if (chainNoise()) fx('rattle', 0.3, 1, 'car'); } if (!run && st.prevRun) st.stopT = 0; st.prevRun = run; st.stopT += dt; st.flare = Math.max(0, st.flare - dt * 1.7);
+    if (held) { if (held[0] === G.veh) startRig(...held); held = null; }
+    const run = G.engine === 'running', dv = S.drv, now = ctx.currentTime, inside = D.on && D.cam === 2, C = CARSND[G.veh] || CARSND.mustang, red = redOf();
+    // key: a relay clicks, the fuel pump primes
+    if (G.key !== st.prevKey) { if (st.prevKey === 'off' && powered()) { fx('relay', 0.3, 1, 'car'); if (!isCarb() && !run && fuelOK()) fx('prime', 0.055, 1, 'car'); } else if (G.key === 'off') fx('relay', 0.22, 0.85, 'car'); st.prevKey = G.key; }
+    if (run && !st.prevRun) { st.flare = 1; st.rpm = Math.max(st.rpm, 420); if (chainNoise()) fx('rattle', 0.35, 1, 'car'); } if (!run && st.prevRun) st.stopT = 0; st.prevRun = run; st.stopT += dt; st.flare = Math.max(0, st.flare - dt * 1.9);
     // engine speed and load as heard
-    let load = run ? Math.max(dv ? dv.load : S.revIn || 0, st.flare * 0.6) : 0; st.load += clamp(load - st.load, -dt * 9, dt * 12); load = st.load;
+    const load0 = run ? Math.max(dv ? Math.max(dv.load, dv.shift ? D.thr * 0.35 : 0) : S.revIn || 0, st.flare * 0.75) : 0; st.load += clamp(load0 - st.load, -dt * 10, dt * 14); const load = st.load;
     if (run) st.rpm = G.rpm; else st.rpm = Math.max(0, st.rpm - dt * (900 + st.rpm * 1.6));
-    const r = Math.max(180, st.rpm);
+    const r = Math.max(180, st.rpm), x = clamp(r / red, 0, 1.05);
     // where you are standing decides how much tailpipe and how much engine you hear
-    let ex = 1, me = 0.32; if (!D.on) { const p = camera.position, fr = ENG.origin[2], tz = VS.tips && VS.tips[0] ? VS.tips[0][2] : -2.4, dT = Math.hypot(p.x, p.y - 0.4 - G.liftH, p.z - tz), dE = Math.hypot(p.x, p.y - 0.8 - G.liftH, p.z - fr); ex = 1.25 / (1 + dT * 0.17); me = (hoodOpen() ? 1.25 : 0.55) / (1 + dE * 0.42); } else if (inside) { ex = 0.72; me = 0.42; } else if (D.cam === 1) { ex = 0.8; me = 0.15; }
-    cab.frequency.setTargetAtTime(inside ? 1250 : 19000, now, 0.08);
+    let ex = 1, me = 0.32; if (!D.on) { const p = camera.position, fr = ENG.origin[2], tz = VS.tips && VS.tips[0] ? VS.tips[0][2] : -2.4, dT = Math.hypot(p.x, p.y - 0.4 - G.liftH, p.z - tz), dE = Math.hypot(p.x, p.y - 0.8 - G.liftH, p.z - fr); ex = 1.25 / (1 + dT * 0.15); me = (hoodOpen() ? 1.3 : 0.5) / (1 + dE * 0.42); } else if (inside) { ex = 0.8; me = 0.4; } else if (D.cam === 1) { ex = 0.82; me = 0.12; }
+    cab.frequency.setTargetAtTime(inside ? 1500 : 19000, now, 0.08);
     if (rig && rig.veh === G.veh) {
-      const n = rig.pts.length, lr = Math.log(clamp(r, rig.pts[0], rig.pts[n - 1])); let i = 0; while (i < n - 2 && rig.pts[i + 1] < r) i++; const a = Math.log(rig.pts[i]), b = Math.log(rig.pts[i + 1]), w = clamp((lr - a) / (b - a), 0, 1);
-      rig.exN.forEach((o, k) => { const pi = k >> 1, on = k & 1, g = (pi === i ? 1 - w : pi === i + 1 ? w : 0) * (on ? load : 1 - load); o.g.gain.setTargetAtTime(g, now, 0.03); o.s.playbackRate.setTargetAtTime(clamp(r / o.rpm, 0.25, 3), now, 0.025); });
-      const m = rig.mp.length; let j = 0; while (j < m - 2 && rig.mp[j + 1] < r) j++; const mw = clamp((Math.log(r) - Math.log(rig.mp[j])) / (Math.log(rig.mp[Math.min(m - 1, j + 1)]) - Math.log(rig.mp[j]) || 1), 0, 1);
-      rig.meN.forEach((o, k) => { o.g.gain.setTargetAtTime(k === j ? 1 - mw : k === j + 1 ? mw : 0, now, 0.04); o.s.playbackRate.setTargetAtTime(clamp(r / o.rpm, 0.25, 3), now, 0.03); });
-      const x = clamp(r / red, 0, 1.05); let cut = 1; if (run && r > red * 0.975 && load > 0.5) { st.lim += dt; cut = Math.sin(st.lim * 88) > -0.1 ? 1 : 0.18; } else st.lim = 0;
-      const live = run ? 1 : st.stopT < 0.7 ? clamp(st.rpm / 700, 0, 1) : 0, vE = (0.42 + 0.58 * Math.pow(x, 0.85)) * (0.56 + 0.44 * load) * (0.78 + 0.34 * V0.open) * (1 + st.flare * 0.35);
-      rig.out.gain.setTargetAtTime(live * cut * vE * ex * (D.on ? 1.9 : 3.1), now, cut < 1 ? 0.004 : 0.03); rig.mout.gain.setTargetAtTime(live * me * 2.4 * (0.35 + 0.65 * Math.pow(x, 0.7)) * (0.7 + 0.5 * load), now, 0.04);
+      rig.all.forEach(o => o.s.playbackRate.setTargetAtTime(r / o.rpm, now, 0.022)); // all by the same rule, so they never drift apart
+      [[rig.on, Math.pow(load, 0.7)], [rig.off, Math.pow(1 - load, 0.7)]].forEach(([S_, lv]) => { const n = S_.length, lr = clamp(r, S_[0].rpm, S_[n - 1].rpm); let i = 0; while (i < n - 2 && S_[i + 1].rpm < lr) i++; const w = clamp(Math.log(lr / S_[i].rpm) / Math.log(S_[i + 1].rpm / S_[i].rpm), 0, 1), a = Math.pow(Math.cos(w * HP), 1.4), b = Math.pow(Math.sin(w * HP), 1.4); S_.forEach((o, k) => o.g.gain.setTargetAtTime((k === i ? a : k === i + 1 ? b : 0) * lv, now, 0.02)); });
+      let cutG = 1; if (run && r > red * 0.975 && load > 0.5) { st.lim += dt; const on = Math.sin(st.lim * 84) > -0.15; cutG = on ? 1 : 0.12; if (!on && !st.limOn && C.pops) fx('popSm', 0.12 * C.pops * ex, vary(0.8, 1.1), 'car'); st.limOn = !on; } else st.lim = 0;
+      if (dv && dv.shift) cutG *= 0.85;
+      const live = run ? 1 : st.stopT < 0.75 ? clamp(st.rpm / 600, 0, 1) : 0, v = C.vol * (0.3 + 0.7 * Math.pow(x, 0.85)) * (0.62 + 0.5 * load) * (1 + st.flare * 0.25) * (rig.sport ? 1.2 : 1);
+      rig.out.gain.setTargetAtTime(live * cutG * v * ex * (D.on ? 2.1 : 3.9), now, cutG < 1 ? 0.005 : 0.025); rig.mout.gain.setTargetAtTime(live * me * 0.75 * (0.4 + 0.6 * Math.pow(x, 0.6)) * (0.75 + 0.4 * load), now, 0.04);
     }
-    // overrun: unburnt fuel pops in the exhaust when you lift at high revs
-    if (run && V0.pops && st.prevLoad > 0.55 && load < 0.35 && r > red * 0.5) { st.popN = Math.round(V0.pops * vary(2, 7)); st.popT = 0.05; } st.prevLoad = load > st.prevLoad ? load : Math.max(load, st.prevLoad - dt * 5);
-    if (st.popN > 0) { st.popT -= dt; if (st.popT <= 0) { st.popN--; st.popT = vary(0.035, 0.16); fx(Math.random() < 0.35 ? 'popBig' : 'popSm', vary(0.16, 0.42) * ex, vary(0.8, 1.25), 'car'); } }
-    // starter
-    const ck = S.crankState === 'crank' && !run; set(L.crank, ck ? 0.55 : 0, 0.018); if (L.crank) rate(L.crank, ck ? clamp((G.rpm > 250 ? 1.35 : 1) * (0.55 + Math.min(1, S.crankT * 6) * 0.45), 0.4, 1.5) : 1, 0.03);
-    if (S.crankState === 'free') { set(L.Lgrowl, 0.12, 0.04); rate(L.Lgrowl, 2.4); }
-    if (S.clicking) { st.clickT -= dt; if (st.clickT <= 0) { st.clickT = vary(0.07, 0.095); fx('relay', 0.5, vary(0.42, 0.5), 'car'); fx('small', 0.08, vary(1.2, 1.4), 'car'); } }
-    // turbo, gears, alternator
-    const tb = V0.turbo ? 1 : 0; if (tb) { const want = run ? load * clamp((r - 1500) / 3000, 0, 1) : 0; const pv = st.spool; st.spool += (want - st.spool) * Math.min(1, dt * (want > st.spool ? 2.2 : 3.5)); if (pv > 0.45 && want < 0.1 && !st.bov) { st.bov = 1; fx('bov', 0.3, vary(0.95, 1.1), 'car'); } if (want > 0.4) st.bov = 0; L.turbo.o.frequency.setTargetAtTime(2200 + 6200 * st.spool, now, 0.05); L.turbo.o2.frequency.setTargetAtTime(2200 + 6200 * st.spool, now, 0.05); }
-    set(L.turbo, tb ? st.spool * 0.028 * (inside ? 1.6 : 1) : 0); const mph = dv ? dv.mph : 0;
-    L.gear.o.frequency.setTargetAtTime(60 + mph * 15.5, now, 0.04); L.gear.o2.frequency.setTargetAtTime(60 + mph * 15.5, now, 0.04); set(L.gear, V0.gear && mph > 3 ? (0.012 + 0.03 * load) * clamp(mph / 40, 0, 1) : 0);
-    L.alt.o.frequency.setTargetAtTime(r * 0.62, now, 0.04); L.alt.o2.frequency.setTargetAtTime(r * 0.31, now, 0.04); set(L.alt, run && inst('alternator') ? 0.0045 * me * 2 : 0);
-    // faults you can hear
-    const accR = clamp(r / 760, 0.7, 3), sq = run && ((itm('belt') && (itm('belt').fault === 'glazed' || itm('belt').cond < 20)) || fault('tensioner', 'weak')); set(L.Lsq, sq ? (S.runT < 6 ? 0.42 : Math.sin(simClock * 0.9) > 0.5 || load > 0.6 ? 0.24 : 0) * (0.5 + me) : 0, 0.06); rate(L.Lsq, clamp(0.8 + accR * 0.2, 0.8, 1.5));
-    if (S.crankState !== 'free') { const brg = run && ['alternator', 'waterpump', 'idler', 'tensioner', 'ps_pump', 'ac_comp'].some(id => fault(id, 'bearing')); set(L.Lgrowl, brg ? 0.34 * (0.4 + me) : 0, 0.15); rate(L.Lgrowl, clamp(accR, 0.7, 2.6)); }
-    const kn = run && knockCyl(); set(L.Lknock, kn ? (0.4 + 0.35 * load) * (0.5 + me * 0.6) : 0, 0.05); rate(L.Lknock, clamp(r / 600, 0.5, 6));
-    const mf = mechFan() && run; set(L.Lfan, S.fanOn && !mf ? 0.3 * (D.on ? 0.3 : 0.5 + me * 0.6) : 0, 0.4); set(L.air, mf ? clamp(Math.pow(r / 3000, 1.6), 0, 1) * 0.35 * (0.4 + me) : 0, 0.08); L.air.f.frequency.setTargetAtTime(300 + r * 0.22, now, 0.05);
-    set(L.steam, (S.steam > 0 ? 0.22 * S.steam : 0) + (S.hissT > 0 ? 0 : 0), 0.3); if (S.hissT > 0 && !st.hs) { st.hs = 1; fx('hiss', 0.4, vary(0.95, 1.05)); } if (S.hissT <= 0) st.hs = 0;
-    // the road
-    const v = clamp(mph / 100, 0, 1.4), gust = 0.8 + 0.2 * Math.sin(simClock * 0.7) + 0.12 * Math.sin(simClock * 2.3);
-    set(L.road, dv ? Math.pow(v, 0.8) * 0.62 * (inside ? 1.1 : 0.75) : 0, 0.1); L.road.f.frequency.setTargetAtTime(170 + mph * 6, now, 0.1); set(L.Ltread, dv ? clamp(mph / 60, 0, 1) * 0.16 : 0, 0.1); rate(L.Ltread, clamp(mph / 38, 0.2, 2.6));
-    set(L.wind, dv ? Math.pow(v, 2) * 0.8 * gust * (inside ? 1.3 : 0.8) : 0, 0.15); L.wind.f.frequency.setTargetAtTime(380 + mph * 5, now, 0.2);
-    const scr = dv ? dv.scr : 0, lk = D.on && (D.locked || D.spinning), slick = D.on && D.z < 10.4 ? 1.22 : 1; set(L.Lscr, scr * (lk ? 0.3 : 0.52), 0.05); rate(L.Lscr, (0.82 + scr * 0.22 + clamp(mph / 260, 0, 0.2)) * slick * (D.aF > D.aR ? 1.06 : 0.95)); set(L.Lskid, lk ? 0.5 * scr : scr * 0.14, 0.05); rate(L.Lskid, (0.8 + clamp(mph / 90, 0, 0.5)) * slick);
-    set(L.Lscrape, dv && dv.grind ? 0.42 : 0, 0.05); rate(L.Lscrape, clamp(0.6 + mph / 60, 0.6, 1.5));
-    if (dv && mph > 2 && lowTires().nail) { st.nail += D.v * dt; if (Math.abs(st.nail) > 2.1) { st.nail = 0; fx('click', 0.3, 0.9, 'road'); } }
+    // unburnt fuel goes off in the pipes when you lift at high revs, and on a hard upshift
+    const pops = (C.pops || 0) + (rig && rig.sport ? 0.4 : 0);
+    if (run && pops && st.prevLoad > 0.55 && load < 0.35 && r > red * 0.5) { st.popN = Math.round(pops * vary(2, 7)); st.popT = 0.05; } st.prevLoad = load > st.prevLoad ? load : Math.max(load, st.prevLoad - dt * 5);
+    if (st.popN > 0) { st.popT -= dt; if (st.popT <= 0) { st.popN--; st.popT = vary(0.05, 0.2); const big = Math.random() < 0.28; fx(big ? 'popBig' : 'popSm', vary(0.2, 0.5) * ex * (big ? 0.7 : 1), vary(0.85, 1.2), 'car'); } }
+    if (dv && dv.shift && !st.shift && pops > 0.5 && x > 0.6 && D.thr > 0.6) fx('popSm', 0.35 * ex, vary(0.75, 0.9), 'car'); st.shift = !!(dv && dv.shift);
+    // starter motor: slower on a flat battery, freewheeling if nothing is there to turn
+    const ck = S.crankState === 'crank' && !run, slow = ck ? clamp((crankVoltage() - 8.6) / 2.2, 0.5, 1) : 1; set(L.Lcrank, ck ? 1.15 : S.crankState === 'free' ? 0.5 : 0, 0.015); if (L.Lcrank) rate(L.Lcrank, S.crankState === 'free' ? 1.9 : C.crank * slow * (G.rpm > 250 ? 1.3 : 1) * (0.6 + Math.min(1, S.crankT * 7) * 0.4), 0.03);
+    if (S.clicking) { st.clickT -= dt; if (st.clickT <= 0) { st.clickT = vary(0.07, 0.095); fx('solen', 0.5, vary(1.15, 1.3), 'car'); } }
+    // turbo and gearbox
+    if (C.turbo) { const want = run ? load * clamp((r - 1500) / 3000, 0, 1) : 0, pv = st.spool; st.spool += (want - st.spool) * Math.min(1, dt * (want > st.spool ? 2.2 : 3.5)); if (pv > 0.45 && want < 0.1 && !st.bov) { st.bov = 1; fx('bov', 0.42 * ex, vary(0.95, 1.1), 'car'); } if (want > 0.4) st.bov = 0; L.turbo.o.frequency.setTargetAtTime(2600 + 6000 * st.spool, now, 0.05); L.turbo.o2.frequency.setTargetAtTime(2600 + 6000 * st.spool, now, 0.05); } set(L.turbo, C.turbo ? st.spool * 0.014 * (inside ? 1.6 : 1) : 0);
+    const mph = dv ? dv.mph : 0; L.gear.o.frequency.setTargetAtTime(60 + mph * 15.5, now, 0.04); L.gear.o2.frequency.setTargetAtTime(60 + mph * 15.5, now, 0.04); set(L.gear, C.gear && mph > 3 ? (0.008 + 0.02 * load) * clamp(mph / 40, 0, 1) : 0);
+    // faults you can hear, at the engine's own pace
+    const acc = clamp(r / 760, 0.7, 6), near = 0.4 + me, sq = run && ((itm('belt') && (itm('belt').fault === 'glazed' || itm('belt').cond < 20)) || fault('tensioner', 'weak')); set(L.Lsq, sq ? (S.runT < 6 ? 1.3 : Math.sin(simClock * 0.9) > 0.5 || load > 0.6 ? 0.8 : 0) * near : 0, 0.06); rate(L.Lsq, clamp(0.85 + acc * 0.15, 0.85, 1.5));
+    const brg = run && ['alternator', 'waterpump', 'idler', 'tensioner', 'ps_pump', 'ac_comp'].some(id => fault(id, 'bearing')); set(L.Lgrowl, brg ? 1.5 * near : 0, 0.15); rate(L.Lgrowl, clamp(0.4 + acc * 0.6, 0.8, 2.6));
+    const kn = run && knockCyl(); set(L.Lknock, kn ? (1.7 + 1.2 * load) * (0.55 + me * 0.5) : 0, 0.05); rate(L.Lknock, clamp(acc, 0.7, 6));
+    const mf = mechFan() && run, fanV = mf ? clamp(Math.pow(r / 3000, 1.6), 0, 1) * 1.2 : S.fanOn && !mf ? 0.7 : 0; set(L.Lfan, fanV * (D.on ? 0.25 : near * 0.8), 0.3); rate(L.Lfan, mf ? clamp(0.5 + r / 3200, 0.5, 2) : 1, 0.2);
+    if (S.steam > 0 && (st.stm = (st.stm || 0) - dt) <= 0) { st.stm = vary(0.7, 1.1); fx('hiss', 0.2 * S.steam, vary(0.7, 0.85), 'car'); } if (S.hissT > 0 && !st.hs) { st.hs = 1; fx('hiss', 0.55, vary(0.95, 1.05)); } if (S.hissT <= 0) st.hs = 0;
+    // the road: tire roar, wind, and four kinds of tire noise – cornering, locked up, wheelspin and hard braking
+    const v = clamp(mph / 100, 0, 1.5), slick = D.on && D.z < 10.4 ? 1.12 : 1, cam = inside ? 0.8 : 1;
+    set(L.Lroad, dv ? Math.pow(v, 0.75) * 1.05 * (inside ? 1.25 : 0.8) : 0, 0.1); rate(L.Lroad, 0.6 + v * 0.55, 0.15); if (L.Lroad) L.Lroad.f.frequency.setTargetAtTime(350 + mph * 14, now, 0.1);
+    set(L.Lwind, dv ? v * v * 0.95 * (0.85 + 0.15 * Math.sin(simClock * 0.7)) * (inside ? 1.3 : 0.8) : 0, 0.15); rate(L.Lwind, 0.7 + v * 0.5, 0.2);
+    const T = dv || { side: 0, skid: 0, spin: 0, abs: 0, av: 0 }, hbOn = !!(dv && dv.hb); if (hbOn && !st.hb) { fx('latch', 0.35, 0.8, 'car'); fx('hbrake', 0.6 * cam, vary(0.92, 1.05), 'road'); st.hbT = 0.7; } st.hb = hbOn; st.hbT = Math.max(0, (st.hbT || 0) - dt); st.absT += dt;
+    const sp = clamp((T.av || 0) / 28, 0, 1); set(L.Lsqueal, Math.pow(T.side || 0, 1.3) * (T.skid ? 0.5 : 1) * 1.05 * cam, 0.05); rate(L.Lsqueal, (0.84 + (T.side || 0) * 0.14 + sp * 0.12) * slick, 0.08);
+    set(L.Lskid, Math.max((T.skid || 0) * (st.hbT > 0 ? 0.4 : 1.05), (T.abs || 0) * 0.42 * (0.7 + 0.3 * Math.sin(st.absT * 82))) * cam, 0.02); rate(L.Lskid, (0.82 + sp * 0.3) * slick, 0.08); set(L.Lspin, (T.spin || 0) * 0.85 * cam, 0.05); rate(L.Lspin, (0.82 + (T.spin || 0) * 0.22) * slick, 0.08);
+    set(L.Lscrape, dv && dv.grind ? 1.1 : 0, 0.05); rate(L.Lscrape, clamp(0.6 + mph / 60, 0.6, 1.5));
+    if (dv && mph > 2 && lowTires().nail) { st.nail += D.v * dt; if (Math.abs(st.nail) > 2.1) { st.nail = 0; fx('click', 0.5, 0.7, 'road'); } }
     // lift, drains, room
-    const dh = (G.liftH - st.lastH) / Math.max(dt, 1e-3); st.lastH = G.liftH; const up = dh > 0.05, dn = dh < -0.05; set(L.Llift, up ? 0.32 : dn ? 0.08 : 0, 0.05); rate(L.Llift, up ? 1 : 0.6, 0.1);
-    if (up) { st.latch += dh * dt; if (st.latch > 0.12) { st.latch = 0; fx('big', 0.2, vary(1.5, 1.65)); } } if (dn && !st.dn) fx('puff', 0.5, 0.7); st.dn = dn;
-    set(L.Ldrain, W.drip && W.drip.visible ? 0.5 : 0, 0.15);
-    const out = D.on ? clamp((camera.position.z - 6) / 9, 0, 1) : 0; set(L.Lamb, (1 - out) * 0.06, 0.5); set(L.Lcity, 0.02 + out * 0.13, 0.5); bus.rv_shop.gain.setTargetAtTime((1 - out) * 0.34, now, 0.2); bus.rv_street.gain.setTargetAtTime(inside ? 0.05 : out * 0.3, now, 0.2);
-    st.amb -= dt; if (st.amb <= 0) { st.amb = vary(11, 34); const c = Math.random(); if (c < 0.45) fx('bird', 0.05 + out * 0.1, vary(0.9, 1.15), 'amb'); else if (c < 0.8) fx('passby', 0.22, vary(0.8, 1.15), 'amb'); else fx('small', 0.035, 0.7, 'amb'); }
+    const dh = (G.liftH - st.lastH) / Math.max(dt, 1e-3); st.lastH = G.liftH; const upw = dh > 0.05, dn = dh < -0.05; set(L.Llift, upw ? 1.3 : dn ? 0.45 : 0, 0.05); rate(L.Llift, upw ? 1 : 0.72, 0.1);
+    if (upw) { st.latch += dh * dt; if (st.latch > 0.12) { st.latch = 0; fx('latch', 0.7, vary(0.7, 0.78)); } } if (dn && !st.dn) fx('puff', 0.7, 0.8); st.dn = dn;
+    set(L.Ldrain, W.drip && W.drip.visible ? 0.9 : 0, 0.15);
+    const out = D.on ? clamp((camera.position.z - 6) / 9, 0, 1) : 0; set(L.Lamb, (1 - out) * 0.2, 0.5); set(L.Lcity, 0.05 + out * 0.42, 0.5); bus.rv_shop.gain.setTargetAtTime((1 - out) * 0.34, now, 0.2); bus.rv_street.gain.setTargetAtTime(inside ? 0.05 : out * 0.3, now, 0.2);
+    st.amb -= dt; if (st.amb <= 0) { st.amb = vary(12, 36); const c = Math.random(); if (c < 0.4) fx('bird', 0.05 + out * 0.12, vary(0.95, 1.05), 'amb'); else if (c < 0.75) fx('passby', 0.14, vary(0.88, 1.1), 'amb'); else fx('big', 0.04, vary(0.8, 1), 'amb'); }
   }
   const HEAVY = ['battery', 'radiator', 'alternator', 'starter', 'cat_1', 'cat_2', 'plenum', 'ac_comp', 'turbo_l', 'turbo_r'];
   let stethN = null;
@@ -6230,17 +6099,17 @@ const AU = (() => {
     resume() { if (ctx && ctx.state !== 'running') ctx.resume(); },
     setOn(on) { if (master) master.gain.setTargetAtTime(on ? vol('master') : 0, ctx.currentTime, 0.05); },
     setVol() { if (!ctx) return; if (G.sound) master.gain.setTargetAtTime(vol('master'), ctx.currentTime, 0.03); ['engine', 'tools', 'amb', 'ui'].forEach(k => bus[k].gain.setTargetAtTime(vol(k), ctx.currentTime, 0.03)); }, vol,
-    impact(off) { fx(off ? 'impOff' : 'impOn', 0.55, vary(0.95, 1.05)); if (off && Math.random() < 0.4) setTimeout(() => fx('small', 0.12, vary(1.7, 2.2)), 260); },
-    ratchet() { fx('ratchet', 0.5, vary(0.94, 1.07)); },
-    part(id, on) { const d = PD[id] || {}, h = !!d.heavy || HEAVY.includes(id), wheel = /^wheel/.test(id), soft = /hose|belt|wire|harness|pipe|tube|boot/.test(id), pl = /airbox|filter|sensor|maf|ect|cmp|ckp|o2_|coil|fuse|lid|degas|cap|cover|dist|rotor$/.test(id) && !/valvecover|timing|rotor_/.test(id); if (wheel) { fx('rubber', 0.75, on ? 1 : 0.88); fx('small', 0.16, 0.8); } else if (soft) fx('rubber', 0.45, vary(1.3, 1.6)); else if (pl) fx('plastic', 0.5, vary(0.9, 1.1)); else if (h) { fx('big', 0.62, on ? 0.92 : 1.05); fx('rubber', 0.3, 0.8); } else fx('small', 0.42, vary(0.85, 1.15)); },
-    swing(id, open) { if (/hood|trunk|frunk|lid$|hatch/.test(id) && id !== 'pdb_lid') fx(open ? 'hoodOpen' : 'hoodShut', open ? 0.6 : 0.8, /trunk|frunk/.test(id) ? 1.08 : 1); else if (/batt/.test(id)) fx('small', 0.3, 1.4); else if (id === 'petcock') fx('plastic', 0.4, 1.2); else if (id === 'trans') { fx('big', 0.7, 0.7); fx('puff', 0.4, 0.7); } else fx('plastic', 0.45, 1); },
-    solenoid() { fx('relay', 0.75, 0.42, 'car'); fx('small', 0.2, 1.1, 'car'); }, clunk(h) { fx(h ? 'big' : 'small', h ? 0.75 : 0.45, h ? 0.72 : vary(0.9, 1.15)); if (h) fx('rubber', 0.6, 0.7); },
-    crash(v) { const h = v > 6; fx(h ? 'crashHard' : 'crash', clamp(0.35 + v * 0.06, 0.4, 1), vary(0.92, 1.08), 'road'); }, curb(v) { fx('rubber', clamp(v / 14, 0.15, 0.7), vary(0.75, 0.9), 'road'); fx('small', clamp(v / 60, 0.03, 0.15), 0.6, 'road'); }, cone() { fx('cone', 0.8, vary(0.92, 1.1), 'road'); }, gearClunk(h) { fx('small', h ? 0.3 : 0.12, h ? 0.55 : 0.5, 'car'); },
-    glug() { fx('glug', 0.7); }, puff() { fx('puff', 0.4, 1.1); }, paper() { fx('paper', 0.5, vary(0.9, 1.1), 'ui'); },
-    ui(k) { const t = performance.now(); if (t - st.uiT < 25) return; st.uiT = t; fx(k === 'tab' ? 'tab' : 'click', k === 'tab' ? 0.4 : 0.3, vary(0.96, 1.04), 'ui'); }, beep(k) { fx(k || 'beep', k === 'buzz' ? 0.5 : 0.35, 1, 'ui'); }, cue(k) { fx(k, 0.55, 1, 'ui'); },
-    chime() { fx('chime', 0.45, 1, 'ui'); }, alarm() { fx('warn', 0.6, 1, 'ui'); }, cash() { fx('cash', 0.6, 1, 'ui'); }, tick() { fx('click', 0.28, 1, 'ui'); }, pop() { fx('plastic', 0.4, 1.15); }, engineStart() { }, engineStop() { fx('rubber', 0.35, 0.55, 'car'); },
-    steth(kind) { if (!ready) return; try { stethN && stethN.s.stop(); } catch (e) { } const k = { grind: 'Lgrowl', smooth: 'Lwhir', click: 'Linj', silent: 'Lwhir', tick: 'Ltick' }[kind] || 'Lwhir'; stethN = fx(k, kind === 'silent' ? 0.07 : 0.75, kind === 'smooth' ? 0.7 : 1); if (stethN) { stethN.s.loop = true; const n = stethN; n.g.gain.setTargetAtTime(0, ctx.currentTime + 2.1, 0.08); setTimeout(() => { try { n.s.stop(); } catch (e) { } }, 2700); } },
-    dbg: () => ({ ready, state: ctx && ctx.state, worker: !!wk, wkFail, fx: Object.keys(FX).filter(k => FX[k].raw.length).length, all: Object.keys(SYFX).length, rig: rig && rig.key, want, pend, held: !!held, rpm: st.rpm, load: st.load, loops: Object.keys(L), ctx, master }),
+    impact(off) { if (!ready) return; solo(off ? 'impOff' : 'impOn', 0.85, (up('impact2') ? 1.18 : 1) * vary(0.96, 1.04)); if (off && Math.random() < 0.35) setTimeout(() => fx('small', 0.16, vary(1, 1.2)), 330); },
+    ratchet() { if (!ready) return; solo('ratchet', 0.62, (up('ratchet2') ? 1.5 : 1) * vary(0.95, 1.06)); },
+    part(id, on) { const d = PD[id] || {}, h = !!d.heavy || HEAVY.includes(id), wheel = /^wheel/.test(id), soft = /hose|belt|wire|harness|pipe|tube|boot/.test(id), pl = /airbox|filter|sensor|maf|ect|cmp|ckp|o2_|coil|fuse|lid|degas|cap|cover|dist|rotor$/.test(id) && !/valvecover|timing|rotor_/.test(id); if (wheel) { fx('rubber', 1, on ? 0.9 : 0.8); fx('small', 0.14, 0.8); } else if (soft) fx('rubber', 0.5, vary(1.25, 1.5)); else if (pl) fx('plastic', 0.55, vary(0.92, 1.1)); else if (h) { fx('big', 0.8, on ? 0.9 : 1.02); } else fx(on ? 'pop' : 'take', 0.6, vary(0.9, 1.08)); },
+    swing(id, open) { if (/hood|trunk|frunk|lid$|hatch/.test(id) && id !== 'pdb_lid') fx(open ? 'hoodOpen' : 'hoodShut', open ? 0.65 : 0.95, /trunk|frunk/.test(id) ? 1.06 : vary(0.97, 1.02)); else if (/batt/.test(id)) fx('small', 0.35, 1.2); else if (id === 'petcock') fx('latch', 0.4, 1.2); else if (id === 'trans') { fx('big', 0.9, 0.75); fx('puff', 0.4, 0.7); } else fx('latch', 0.5, vary(0.9, 1.05)); },
+    solenoid() { fx('solen', 0.95, 0.95, 'car'); }, clunk(h) { fx(h ? 'big' : 'take', h ? 0.85 : 0.5, h ? 0.76 : vary(0.9, 1.1)); if (h) fx('rubber', 0.55, 0.75); },
+    crash(v) { const h = v > 6; fx(h ? 'crashHard' : 'crash', clamp(0.45 + v * 0.07, 0.5, 1.2), vary(0.94, 1.06), 'road'); }, curb(v) { fx('rubber', clamp(v / 12, 0.18, 0.8), vary(0.7, 0.85), 'road'); }, cone() { fx('cone', 0.95, vary(0.94, 1.08), 'road'); }, gearClunk(h) { fx('solen', h ? 0.16 : 0.06, vary(0.52, 0.6), 'car'); },
+    glug() { fx('glug', 0.75); }, puff() { fx('puff', 0.55, 1.05); }, paper() { fx('paper', 0.4, vary(0.94, 1.06), 'ui'); },
+    ui(k) { const t = performance.now(); if (t - st.uiT < 25) return; st.uiT = t; fx(k === 'tab' ? 'tab' : 'click', k === 'tab' ? 0.4 : 0.32, vary(0.97, 1.03), 'ui'); }, beep(k) { fx(k || 'beep', k === 'buzz' ? 0.5 : 0.35, 1, 'ui'); }, cue(k) { fx(k, 0.55, 1, 'ui'); },
+    chime() { fx('chime', 0.45, 1, 'ui'); }, alarm() { fx('warn', 0.6, 1, 'ui'); }, cash() { fx('cash', 0.55, 1, 'ui'); }, tick() { fx('click', 0.3, 1, 'ui'); }, pop() { fx('latch', 0.45, 1.1); }, engineStart() { }, engineStop() { fx('stopE', 0.5, vary(0.9, 1), 'car'); },
+    steth(kind) { if (!ready) return; try { stethN && stethN.s.stop(); } catch (e) { } const k = { grind: 'Lgrowl', smooth: 'Lwhir', click: 'Linj', silent: 'Lwhir', tick: 'Ltick' }[kind] || 'Lwhir'; stethN = fx(k, { silent: 0.12, smooth: 1.3, grind: 2.4 }[kind] || 1.7, kind === 'smooth' ? 0.8 : 1); if (stethN) { stethN.s.loop = true; const n = stethN; n.g.gain.setTargetAtTime(0, ctx.currentTime + 2.1, 0.08); setTimeout(() => { try { n.s.stop(); } catch (e) { } }, 2700); } },
+    dbg: () => ({ ready, state: ctx && ctx.state, fx: Object.keys(FX).length, rig: rig && rig.veh, loops: rig && rig.all.length, pend, held: !!held, rpm: st.rpm, load: st.load, L: Object.keys(L), ctx, master, bus, st, rigO: rig }),
   };
 })();
 
@@ -7260,7 +7129,7 @@ function renderToolbar() {
 function renderLiftBtns() {
   $('#bLift').textContent = G.liftUp ? 'Lower lift' : 'Raise lift'; $('#bLift').classList.toggle('on', G.liftUp);
   $('#bHood').textContent = (hoodOpen() ? 'Close ' : 'Open ') + VS.hoodBtn; $('#bHood').classList.toggle('on', hoodOpen());
-  $('#bXray').classList.toggle('on', G.xray);
+  $('#bXray').classList.toggle('on', G.xray); ['bHood', 'bXray', 'bRoad'].forEach(i => { const b = $('#' + i); if (b) b.disabled = !G.job; });
 }
 function renderWO() {
   const j = G.job, el = $('#wo'), min = el.classList.contains('min');
@@ -7290,9 +7159,10 @@ function renderSide() {
   if (sideTab === 'part') sb.innerHTML = partPanel();
   else if (sideTab === 'inv') sb.innerHTML = invPanel();
   else { if (!$('#plQ')) sb.innerHTML = `<input id="plQ" class="search" placeholder="Search parts… (e.g. alternator, plug 3)" value="${esc(listQ)}"><div id="plBody" class="plist"></div>`; $('#plBody').innerHTML = listPanel(); }
-  $('#invN').textContent = G.inv.length;
+  $('#invN').textContent = G.inv.length; const rn = $('#railN'); rn.textContent = G.inv.length; rn.classList.toggle('has', G.inv.length > 0); $('#railPart').classList.toggle('sel', !!(G.job && G.sel));
 }
 function partPanel() {
+  if (!G.job) return '<div class="pname">The bay is empty</div><div class="psub">Take a job from the board, or bring out one of your own cars. Its parts show up here.</div>';
   const id = G.sel;
   if (!id || !PD[id]) {
     const b = itm('battery');
@@ -7421,7 +7291,7 @@ function updateDash(dt) {
   $('#lV').textContent = live ? S.sysV.toFixed(1) + ' V' : '--.- V';
   const et = ectReading(); $('#lT').textContent = live ? 'TEMP ' + (et < 0 ? 'LO' : Math.round(et) + '°') : 'TEMP --';
   $('#lOil').textContent = live ? (run ? (G.fl.oil < 25 ? 'OIL LOW!' : 'OIL OK') : 'OIL --') : 'OIL --';
-  $('#lKey').textContent = run ? 'RUNNING' : 'KEY ' + G.key.toUpperCase();
+  $('#lKey').textContent = !G.job ? 'NO CAR' : run ? 'RUNNING' : 'KEY ' + G.key.toUpperCase(); $('#dash').classList.toggle('nocar', !G.job);
   { const ks = $('#kStart'), t = run ? 'REV' : 'START'; if (ks.textContent !== t) { ks.textContent = t; ks.title = run ? 'Hold to rev the engine (or hold R)' : 'Hold to crank (or hold S)'; } ks.classList.toggle('rev', run); }
   ['kOff', 'kOn', 'kStart'].forEach(k => $('#' + k).classList.toggle('on', (k === 'kOff' && G.key === 'off') || (k === 'kOn' && G.key === 'on') || (k === 'kStart' && (G.key === 'start' || S.revHold))));
   // banner
@@ -7703,9 +7573,9 @@ function openManual() {
 function openSettings() {
   const sl = (k, t, d) => `<label class="vol"><span><b>${t}</b><i>${d}</i></span><input type="range" min="0" max="1" step="0.05" value="${AU.vol(k)}" data-vol="${k}"><output>${Math.round(AU.vol(k) * 100)}</output></label>`;
   const k = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
-  frame('set', '<h2>Settings</h2>', `<div class="setw"><section><h3>Sound</h3>${sl('master', 'Everything', 'Overall volume')}${sl('engine', 'Engines and driving', 'Exhaust, tires, wind, crashes')}${sl('tools', 'Tools and shop', 'Impact gun, ratchet, lift, parts')}${sl('amb', 'Background', 'Room tone, traffic, birds')}${sl('ui', 'Menus', 'Clicks, cash register, cues')}<button class="btn" id="bSound2">${G.sound ? 'Mute all sound' : 'Turn sound back on'}</button><h3>Save</h3><p>Your shop saves by itself in this browser.</p><button class="btn dng" id="bWipe">Erase everything and start over</button></section>
-   <section class="man"><h3>Controls</h3><table>${k('Look around', 'Drag to orbit, right-drag to pan, scroll to zoom')}${k('Use a tool', 'Click a part. Double-click zooms to it')}${k('Pick a tool', '<kbd>1</kbd> to <kbd>0</kbd>, <kbd>-</kbd>, <kbd>=</kbd>')}${k('Start the engine', 'Hold <kbd>S</kbd>')}${k('Rev the engine', 'Hold <kbd>R</kbd> while it runs')}${k('Ignition panel', '<kbd>K</kbd> shows or hides it. Drag its top bar to move it')}${k('Lift, hood, X-ray', '<kbd>L</kbd> <kbd>H</kbd> <kbd>X</kbd>')}${k('Menus', '<kbd>J</kbd> jobs, <kbd>O</kbd> work order, <kbd>P</kbd> parts, <kbd>V</kbd> garage, <kbd>U</kbd> upgrades, <kbd>T</kbd> goals, <kbd>M</kbd> manual, <kbd>I</kbd> inventory')}${k('Hint', '<kbd>G</kbd>')}${k('Close or put down', '<kbd>Esc</kbd>')}</table>
-   <h3>Driving</h3><table>${k('Gas, brake, steer', '<kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> or the arrow keys. Hold brake when stopped to reverse')}${k('Handbrake', '<kbd>Space</kbd>')}${k('Driving events', '<kbd>E</kbd> for the drag race, cone run and slide contest')}${k('Camera, assists', '<kbd>C</kbd>, <kbd>T</kbd>')}${k('End the drive', '<kbd>Esc</kbd>, or park it back on the lift')}</table></section></div>`, 'pset');
+  frame('set', '<h2>Settings</h2>', `<div class="setw"><section><h3>Sound</h3>${sl('master', 'Everything', 'Overall volume')}${sl('engine', 'Engines and driving', 'Exhaust, tires, wind, crashes')}${sl('tools', 'Tools and shop', 'Impact gun, ratchet, lift, parts')}${sl('amb', 'Background', 'Room tone, traffic, birds')}${sl('ui', 'Menus', 'Clicks, cash register, cues')}<button class="btn" id="bSound2">${G.sound ? 'Mute all sound' : 'Turn sound back on'}</button> <button class="btn" id="bCred">Sound credits</button><h3>Save</h3><p>Your shop saves by itself in this browser.</p><button class="btn dng" id="bWipe">Erase everything and start over</button></section>
+   <section class="man"><h3>Controls</h3><table>${k('Look around', 'Drag to orbit, right-drag to pan, scroll to zoom')}${k('Use a tool', 'Click a part. Double-click zooms to it')}${k('Pick a tool', '<kbd>1</kbd> to <kbd>0</kbd>, <kbd>-</kbd>, <kbd>=</kbd>')}${k('Start the engine', 'Hold <kbd>S</kbd>')}${k('Rev the engine', 'Hold <kbd>R</kbd> while it runs')}${k('Ignition panel', '<kbd>K</kbd> shows or hides it. Drag its top bar to move it')}${k('Lift, hood, X-ray', '<kbd>L</kbd> <kbd>H</kbd> <kbd>X</kbd>')}${k('Menus', '<kbd>J</kbd> jobs, <kbd>O</kbd> work order, <kbd>P</kbd> parts, <kbd>V</kbd> garage, <kbd>U</kbd> upgrades, <kbd>T</kbd> goals, <kbd>M</kbd> manual, <kbd>I</kbd> inventory')}${k('Parts panel', 'Hide slides it off the screen. The tabs on the right edge bring it back')}${k('Hint', '<kbd>G</kbd>')}${k('Close or put down', '<kbd>Esc</kbd>')}</table>
+   <h3>Driving</h3><table>${k('Gas, brake, steer', '<kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> or the arrow keys. Once stopped, press the brake again to reverse')}${k('Handbrake', 'Hold <kbd>Space</kbd> to lock the back wheels, and steer to swing the car around')}${k('Driving events', '<kbd>E</kbd> for the drag race, cone run and slide contest')}${k('Camera, assists', '<kbd>C</kbd>, <kbd>T</kbd>')}${k('End the drive', '<kbd>Esc</kbd>, or park it back on the lift')}</table></section></div>`, 'pset');
 }
 const openHelp = openSettings;
 // ----- clicks that belong to the menus -----
@@ -7719,22 +7589,41 @@ function menuClick(b) {
   return false;
 }
 
+// ---------- who recorded the sounds ----------
+// [recording, by, where to find it]. Everything in CRED_CC0 is public domain (CC0 1.0 or released by its author); CRED_BY needs its credit shown.
+const CRED_BY = [
+  ['2002 Honda F20C engine bay', 'Tyler Riddle', 'https://commons.wikimedia.org/wiki/File:2002-Honda-F20C.ogg', 'CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'cut, looped, re-pitched and mixed into the Miata and Previa engines'],
+  ['Peugeot 406 Turbo with an HKS blow-off valve', 'nick7100', 'https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus', 'CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'trimmed; the ZR1 blow-off'],
+  ['Simulated engine loops', 'Tesla-Pi contributors, made with engine-sim by AngeTheGreat (MIT)', 'https://github.com/elwinchia/tesla-pi', 'BSD 3-Clause', 'https://opensource.org/license/bsd-3-clause', 'equalized, re-pitched and blended under the recordings; full notice in snd/CREDITS.txt'],
+];
+const CRED_CC0 = {
+  Engines: [['55 Chevy hot rod', 'tubbers', 570800], ['1975 Firebird V8', 'cr4sht3st', 157142], ['Corvette V8 start and idle', 'kyles', 637184], ['Corvette C5', 'Galarne', 360451], ['Caprice V8', 'romanholtwick', 391671], ['Ford F350 5.4 V8', 'Therancher01', 610772], ['Ford 460', 'Henaway', 127980], ['V8 dyno pulls', 'Ears68', 213665], ['Holden V8 dyno run', 'Ears68', 177184], ['Racing V8 at Sydney', 'Ears68', 181187], ['Ferrari 360', 'PritzProductions', 241083], ['Porsche Cayenne V6', 'Robo9418', 840317], ['Nissan VQ35HR V6', 'TTTNIS, Wikimedia Commons', 0], ['1988 BMW 320', 'ninebilly', 173005], ['Jeep straight six', 'dudebrobrodude', 466715], ['Toyota Supra dyno', 'editboy23', 496171], ['Chevrolet Lacetti', 'AlexanderChe', 362942], ['Peugeot 308', 'Nox_Sound', 522221], ['Chevrolet Cobalt', 'erik90', 181460], ['Scion FR-S dyno', 'dezoris', 183654], ['Four-cylinder idle', 'ReadeOnly', 186935], ['Car idle', 'TRP', 577503], ['Ram 5.9 cranking', 'Therancher01', 610771], ['Old car stopping', 'launemax', 250009], ['Backfires', 'craigsmith', 675723], ['Anti-lag', 'modusmogulus', 797835]],
+  'Road and tires': [['Tire squeal', 'audible-edge', 71739], ['Burnout', 'audible-edge', 71740], ['Volvo 740 handbrake turn', 'audible-edge', 76804], ['Tire skid', 'JeffPearson', 850041], ['Highway roar', 'bmacphail', 795866], ['Roaring wind', 'klangfabrik', 117773], ['Car crash with glass', 'magnuswaker', 592388], ['Clank collision', 'qubodup', 151624], ['Car doors', 'Woodylein', 213563], ['Car door close', 'AardsReal', 842580], ['Car door opening', 'supersnd', 260078]],
+  'Shop and tools': [['Ratchet and socket wrench', 'AlaskaRobotics', 551497], ['Ratchet wrench', 'Rudmer_Rotteveel', 591528], ['Socket wrench', 'Loinnats', 616628], ['Bolts and nuts', 'kendel', 624283], ['Metal clunk', 'Swedger', 170633], ['Metal clunk', 'spukkin', 70887], ['Light clunks', 'BMacZero', 94129], ['Big pipe hit', 'ani_music', 244983], ['Deep clang', 'BlenderDiplom', 201094], ['Falling scrap', '13FPanska_Tolar_David', 378670], ['Scrap metal', 'SamsterBirdies', 587443], ['Hydraulics', 'Autobot8299', 835133], ['Hydraulics', 'nuckan', 212941], ['Heavy thud', '7of9Designs', 640204], ['Air release', 'brunoboselli', 457294], ['Steam hiss', 'wubitog', 234782], ['Vacuum motors', 'Huminaatio', 159346], ['Vacuum motor', 'DJ Burnham', 141682], ['Hinge creak', 'kyles', 51805], ['Pouring', 'antwash', 118559], ['Pouring', 'BranRainey', 142349], ['Pouring liquid', 'Dvideoguy', 207781], ['Warehouse ambience', 'fimrod', 278987], ['City ambience', 'blaukreuz', 212146], ['Birds', 'keweldog', 181132], ['Cash register', 'Zott820', 209578], ['Impact, interface and foley packs', 'Kenney, kenney.nl', 0], ['Metal and breaking packs', 'rubberduck, OpenGameArt', 0]],
+};
+function openCredits() {
+  const a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`, li = ([t, by, id]) => `<li>${id ? a('https://freesound.org/s/' + id + '/', t) : esc(t)} <span>${esc(by)}</span></li>`;
+  frame('set', '<h2>Sound credits</h2><p class="hsub">The engines, tires and tools in this game are recordings that people made and gave away. Thank you.</p>', `<div class="man cred"><h3>Used with credit</h3><ul class="cb">${CRED_BY.map(([t, by, u, l, lu, how]) => `<li>${a(u, t)} by ${esc(by)}, ${a(lu, l)}. Changed: ${esc(how)}.</li>`).join('')}</ul>
+   <p>The rest is public domain (${a('https://creativecommons.org/publicdomain/zero/1.0/', 'CC0 1.0')} or released by its author), cut, looped and mixed for the game. Links go to Freesound. Most cars here borrow the voice of a different car with the same kind of engine.</p>
+   ${Object.entries(CRED_CC0).map(([h, l]) => `<h3>${h}</h3><ul class="cg">${l.map(li).join('')}</ul>`).join('')}<p><button class="btn" data-open="set">Back to settings</button></p></div>`, 'pman');
+}
+
 // ---------- interactive road test: drive out of the bay, down the street, turn around and park it back on the lift ----------
 // Per-car drivetrain data: power, weight, redline, gear count, top speed, layout, driver eye point (car space)
 const DRV = {
-  mustang: { tc: true, wf: 0.55, hcg: 0.52, mu: 1.0, cda: 0.72, hp: 305, kg: 1610, red: 7000, gears: 6, top: 150, eye: [0.45, 1.22, -0.3] },
-  gt3: { tc: true, wf: 0.5, hcg: 0.42, mu: 1.3, cda: 0.8, hp: 520, kg: 1300, red: 7600, gears: 6, top: 170, eye: [0.35, 1.0, -0.32] },
-  zr1: { tc: true, wf: 0.4, hcg: 0.44, mu: 1.2, cda: 0.72, hp: 1064, kg: 1720, red: 8000, gears: 8, top: 215, eye: [0.34, 1.0, -0.06] },
-  camaro: { tc: true, wf: 0.52, hcg: 0.5, mu: 1.05, cda: 0.72, hp: 455, kg: 1700, red: 6500, gears: 10, top: 165, eye: [0.37, 1.16, -0.38] },
-  c4: { wf: 0.51, hcg: 0.46, mu: 0.95, cda: 0.64, hp: 245, kg: 1500, red: 5300, gears: 4, top: 150, eye: [0.33, 1.02, -0.35] },
-  nova: { wf: 0.56, hcg: 0.55, mu: 0.82, cda: 0.8, hp: 300, kg: 1520, red: 5500, gears: 3, top: 125, eye: [0.4, 1.2, -0.25] },
-  mustang2: { wf: 0.57, hcg: 0.52, mu: 0.82, cda: 0.78, hp: 139, kg: 1400, red: 4800, gears: 4, top: 110, eye: [0.34, 1.14, -0.3] },
-  f150: { wf: 0.57, hcg: 0.75, mu: 0.85, cda: 1.15, hp: 145, kg: 1950, red: 4500, gears: 4, top: 100, eye: [0.42, 1.55, -0.15] },
-  previa: { wf: 0.5, hcg: 0.68, mu: 0.85, cda: 1.0, hp: 138, kg: 1750, red: 6000, gears: 4, top: 110, eye: [0.42, 1.45, 0.82] },
-  miata: { wf: 0.52, hcg: 0.44, mu: 0.92, cda: 0.66, hp: 133, kg: 1070, red: 7000, gears: 5, top: 122, eye: [0.3, 1.0, -0.33] },
-  firebird: { tc: true, wf: 0.56, hcg: 0.48, mu: 1.0, cda: 0.62, hp: 325, kg: 1620, red: 6000, gears: 6, top: 160, eye: [0.38, 1.04, -0.48] },
-  gt3rs: { tc: true, rws: true, cla: 2.2, dfF: 0.4, wf: 0.39, hcg: 0.42, mu: 1.35, cda: 0.86, hp: 518, kg: 1450, red: 9000, gears: 7, top: 184, eye: [0.33, 1.0, -0.3] },
-  p911: { tc: true, wf: 0.39, hcg: 0.46, mu: 1.1, cda: 0.66, hp: 325, kg: 1500, red: 7300, gears: 6, top: 175, awd: true, eye: [0.33, 1.02, -0.32] },
+  mustang: { idle: 680, tc: true, wf: 0.55, hcg: 0.52, mu: 1.0, cda: 0.72, hp: 305, kg: 1610, red: 7000, gears: 6, top: 150, eye: [0.45, 1.22, -0.3] },
+  gt3: { idle: 1000, tc: true, wf: 0.5, hcg: 0.42, mu: 1.3, cda: 0.8, hp: 520, kg: 1300, red: 7600, gears: 6, top: 170, eye: [0.35, 1.0, -0.32] },
+  zr1: { idle: 980, tc: true, wf: 0.4, hcg: 0.44, mu: 1.2, cda: 0.72, hp: 1064, kg: 1720, red: 8000, gears: 8, top: 215, eye: [0.34, 1.0, -0.06] },
+  camaro: { idle: 660, tc: true, wf: 0.52, hcg: 0.5, mu: 1.05, cda: 0.72, hp: 455, kg: 1700, red: 6500, gears: 10, top: 165, eye: [0.37, 1.16, -0.38] },
+  c4: { idle: 780, wf: 0.51, hcg: 0.46, mu: 0.95, cda: 0.64, hp: 245, kg: 1500, red: 5300, gears: 4, top: 150, eye: [0.33, 1.02, -0.35] },
+  nova: { idle: 820, wf: 0.56, hcg: 0.55, mu: 0.82, cda: 0.8, hp: 300, kg: 1520, red: 5500, gears: 3, top: 125, eye: [0.4, 1.2, -0.25] },
+  mustang2: { idle: 850, wf: 0.57, hcg: 0.52, mu: 0.82, cda: 0.78, hp: 139, kg: 1400, red: 4800, gears: 4, top: 110, eye: [0.34, 1.14, -0.3] },
+  f150: { idle: 700, wf: 0.57, hcg: 0.75, mu: 0.85, cda: 1.15, hp: 145, kg: 1950, red: 4500, gears: 4, top: 100, eye: [0.42, 1.55, -0.15] },
+  previa: { idle: 750, wf: 0.5, hcg: 0.68, mu: 0.85, cda: 1.0, hp: 138, kg: 1750, red: 6000, gears: 4, top: 110, eye: [0.42, 1.45, 0.82] },
+  miata: { idle: 850, wf: 0.52, hcg: 0.44, mu: 0.92, cda: 0.66, hp: 133, kg: 1070, red: 7000, gears: 5, top: 122, eye: [0.3, 1.0, -0.33] },
+  firebird: { idle: 780, tc: true, wf: 0.56, hcg: 0.48, mu: 1.0, cda: 0.62, hp: 325, kg: 1620, red: 6000, gears: 6, top: 160, eye: [0.38, 1.04, -0.48] },
+  gt3rs: { idle: 950, tc: true, rws: true, cla: 2.2, dfF: 0.4, wf: 0.39, hcg: 0.42, mu: 1.35, cda: 0.86, hp: 518, kg: 1450, red: 9000, gears: 7, top: 184, eye: [0.33, 1.0, -0.3] },
+  p911: { idle: 740, tc: true, wf: 0.39, hcg: 0.46, mu: 1.1, cda: 0.66, hp: 325, kg: 1500, red: 7300, gears: 6, top: 175, awd: true, eye: [0.33, 1.02, -0.32] },
 };
 const D = { on: false, built: false, keys: {}, tch: {}, force: null, cam: 0 };
 const ROAD = { z0: 19, z1: 27, mid: 23, len: 248, cul: 265, culR: 19 };
@@ -7870,7 +7759,7 @@ function driveParams() {
   const manual = has('clutch') && has('selector');
   const L = wf.p[2] - wr.p[2], b = v.wf * L, a = L - b, dyn = { L, a, b, zcg: wr.p[2] + b, Iz: v.kg * a * b * 1.05, Bf: 13, Br: 17 };
   return { ...v, rw, ratios, fd, rr: ratios[0] * 1.05, Tpk: v.hp * 745.7 / best, L: wf.p[2] - wr.p[2], zr: wr.p[2], zf: Math.min(bb.max.z, 2.6), zb: Math.max(bb.min.z, -2.6), hw: Math.min(0.95, Math.max(0.75, (bb.max.x - bb.min.x) / 2 - 0.05)),
-    idle: 750, manual, eye: v.eye, ...dyn, tc: !!v.tc || G.assists !== false };
+    idle: v.idle || 750, manual, eye: v.eye, ...dyn, tc: !!v.tc || G.assists !== false };
 }
 function tShape(x) { return 0.55 + 0.45 * Math.sin(PI * Math.min(1, x * 1.05)); }
 function roadTest() {
@@ -7890,7 +7779,7 @@ function startDrive() {
   buildStreet(); closeModal(); hideDevice(); closeScanner && closeScanner();
   G.sel = null; G.held = null; selPaint && selPaint(); setHover && setHover(null);
   D.P = driveParams(); D.obstAll = [...shopObstacles(), ...D.obst]; D.skid.count = 0; D.skidN = 0;
-  Object.assign(D, { on: true, x: 0, z: 0, yaw: 0, v: 0, steer: 0, gear: 1, rev: false, revT: 0, shiftT: 0, popT: 0, inGearT: 0, wAng: 0, pitch: 0, roll: 0, bob: 0, bobV: 0, t: 0, maxMph: 0, dist: 0, bumps: 0, obj: 0, farX: 0, seen: {}, log: [], tm: {}, keys: {}, tch: {}, stopT: 0, brakeFrom: 0, stIn: 0, beta: 0, wAngR: 0, lock: 0.5, skidLast: {}, vy: 0, r: 0, thrIn: 0, brkIn: 0, axS: 0, ayS: 0, spin: 0, crashes: 0, crashCost: 0, lastCrash: -9, aF: 0, aR: 0, locked: false, spinning: false, camYaw: 0, shake: 0, lastThr: 0, endT: 0 });
+  Object.assign(D, { on: true, x: 0, z: 0, yaw: 0, v: 0, steer: 0, gear: 1, rev: false, revT: 0, shiftT: 0, popT: 0, inGearT: 0, wAng: 0, pitch: 0, roll: 0, bob: 0, bobV: 0, t: 0, maxMph: 0, dist: 0, bumps: 0, obj: 0, farX: 0, seen: {}, log: [], tm: {}, keys: {}, tch: {}, stopT: 0, brakeFrom: 0, stIn: 0, beta: 0, wAngR: 0, lock: 0.5, skidLast: {}, vy: 0, r: 0, thrIn: 0, brkIn: 0, hbIn: 0, hbRec: 0, hbT: 0, brkUsed: false, abs: false, axS: 0, ayS: 0, spin: 0, crashes: 0, crashCost: 0, lastCrash: -9, aF: 0, aR: 0, locked: false, spinning: false, camYaw: 0, shake: 0, lastThr: 0, endT: 0 });
   D.corner = {}; ['fl', 'fr', 'rl', 'rr'].forEach(k => D.corner[k] = PARTS.filter(d => d.corner === k).map(d => ({ id: d.id, spin: /^wheel_|^rotor_/.test(d.id), r: OBJ[d.id] })).filter(c => c.r));
   D.aoHome = CAR.ao ? { p: CAR.ao.position.clone(), r: CAR.ao.rotation.clone() } : null;
   S.road = true; S.speed = 0; S.driveRpm = 800; G.key = 'on'; camTw = null;
@@ -7955,15 +7844,16 @@ function powerFactor() {
 const tireY = (al, B) => Math.sin(1.3 * Math.atan(B * al));
 function driveStep(h, up, dn, st, hb) {
   const P = D.P, run = G.engine === 'running', g = 9.81, m = P.kg, Wt = m * g;
-  // hold the brake at a stop to select reverse, hold the gas to go back to drive
+  // the brake only ever brakes: once stopped you have to let go and press it again to select reverse. Hold the gas to go back to drive
+  if (dn && Math.abs(D.v) > 0.4 && !D.rev) D.brkUsed = true; if (!dn) D.brkUsed = false;
   if (Math.abs(D.v) < 0.4) {
-    if (!D.rev && dn && !up && !D.inBay) { D.revT += h; if (D.revT > 0.6) { D.rev = true; D.revT = 0; D.gear = 1; } }
+    if (!D.rev && dn && !up && !hb && !D.inBay && !D.brkUsed) { D.revT += h; if (D.revT > 0.22) { D.rev = true; D.revT = 0; D.gear = 1; } }
     else if (D.rev && up && !dn) { D.revT += h; if (D.revT > 0.25) { D.rev = false; D.revT = 0; } }
     else D.revT = 0;
   } else D.revT = 0;
   // pedals move progressively (a keyboard is all-or-nothing)
   const thrT = D.rev ? dn : up, brkT = D.rev ? up : dn;
-  D.thrIn += clamp(thrT - D.thrIn, -9 * h, 5 * h); D.brkIn += clamp(brkT - D.brkIn, -10 * h, 4.5 * h);
+  D.thrIn += clamp(thrT - D.thrIn, -9 * h, 5 * h); D.brkIn += clamp(brkT - D.brkIn, -14 * h, 9 * h); D.hbIn = clamp((D.hbIn || 0) + (hb ? 9 : -12) * h, 0, 1);
   const thr = D.thrIn, brk = D.brkIn, vx = D.v, vy = D.vy, r = D.r, sp = Math.hypot(vx, vy);
   // steering: input eases in, lock shrinks with speed so full input sits near the grip limit, wheel re-centres by itself
   const sr = st === 0 ? 7 : 3; D.stIn += clamp(st - D.stIn, -sr * h, sr * h);
@@ -7987,7 +7877,7 @@ function driveStep(h, up, dn, st, hb) {
     if (D.gear > maxG) D.gear = maxG;
   }
   if (fault('selector', 'worn') && D.gear >= 4 && thr > 0.5 && D.popT <= 0 && D.shiftT <= 0) { D.inGearT += h; if (D.inGearT > 1.1) { D.popT = 1.4; D.inGearT = 0; AU.clunk(true); dsay(transFaultText()[0], 'bad'); } } else if (D.gear < 4) D.inGearT = 0;
-  const neutral = D.shiftT > 0 || D.popT > 0 || (hb && !P.awd && sp > 0.6); // the clutch goes in when you yank the handbrake
+  const neutral = D.shiftT > 0 || D.popT > 0 || (dm ? hb && !P.awd && sp > 0.6 : D.hbIn > 0.3); // the clutch goes in when you yank the handbrake
   // engine speed
   let rpm = 0, slip = false;
   if (run) {
@@ -8001,46 +7891,50 @@ function driveStep(h, up, dn, st, hb) {
   // drive force wanted at the wheels
   let Fd = 0;
   if (run && !neutral && rpm < P.red) Fd = thr * P.Tpk * tShape(rpm / P.red) * ratio * P.fd * 0.86 / P.rw * D.pf * (slip ? 0.45 : 1);
-  if (run && !neutral && !P.manual && thr === 0 && brk === 0 && !hb && Math.abs(vx) < 1.6) Fd += 0.06 * Wt; // automatic creep
   const dir = D.rev ? -1 : 1;
   // axle loads: weight shifts back under power, forward under braking
   const df = 0.6 * (P.cla || 0) * vx * vx; // aerodynamic downforce grows with the square of speed
   const Fzf = Math.max(0.15 * Wt, Wt * P.b / P.L - m * D.axS * P.hcg / P.L) + df * (P.dfF ?? 0.42), Fzr = Math.max(0.15 * Wt, Wt * P.a / P.L + m * D.axS * P.hcg / P.L) + df * (1 - (P.dfF ?? 0.42));
   const muF = P.mu * Fzf, muR = P.mu * Fzr * (dm ? lerp(0.8, 0.5, clamp(thr * 1.2 + (hb ? 1 : 0), 0, 1)) : 1);
-  const worn = ['fl', 'fr'].some(k => (itm('pads_' + k) || { cond: 100 }).cond < 10), bTot = brk * Wt * 0.98 * Math.min(1.1, P.mu) * (worn ? 0.7 : 1);
-  const locked = hb && sp > 0.6, fSh = P.awd ? 0.35 : 0;
+  // brakes: each axle is braked in proportion to the weight on it, right up to the grip limit, and anti-lock keeps the wheels turning
+  const worn = ['fl', 'fr'].some(k => (itm('pads_' + k) || { cond: 100 }).cond < 10), bk = brk * 1.14 * (worn ? 0.6 : 1);
+  const locked = dm ? hb && sp > 0.6 : D.hbIn > 0.55 && sp > 0.35, fSh = P.awd ? 0.35 : 0;
   // front axle (steered), in the wheel's own frame; ABS keeps the wheel rolling
   const vyf = vy + P.a * r, vlf = vx * cd + vyf * sd, vtf = -vx * sd + vyf * cd;
-  let Fxf = clamp(dir * Math.min(Fd * fSh, 0.95 * muF) - Math.sign(vlf) * bTot * 0.66, -0.92 * muF, 0.92 * muF);
-  const af = Math.atan2(vtf, Math.max(Math.abs(vlf), 0.5)), Fyf = -muF * tireY(af, P.Bf) * Math.sqrt(Math.max(0, 1 - (Fxf / muF) ** 2));
+  const af = Math.atan2(vtf, Math.max(Math.abs(vlf), 0.5)), turn = clamp(Math.abs(af) / 0.13, 0, 1), bLim = 1.14 - 0.34 * turn; // turning while braking: some of the grip goes to the corner
+  let Fxf = clamp(dir * Math.min(Fd * fSh, 0.95 * muF * (1 - 0.6 * turn)) - Math.sign(vlf) * bk * muF - (locked && !dm ? Math.sign(vlf) * 0.24 * muF * D.hbIn * (1 - Math.abs(D.stIn)) : 0), -bLim * muF, bLim * muF);
+  const Fyf = -muF * tireY(af, P.Bf) * (locked && !dm ? 0.62 : 1) * Math.max(bk > 0.1 ? 0.7 : 0, Math.sqrt(Math.max(0, 1 - Math.min(1, Fxf / muF) ** 2)));
   // rear axle: locked by the handbrake (it just slides), spinning under power, or gripping
   const vyr = vy - P.b * r; let Fxr, Fyr, spinning = false, ar = 0;
-  if (locked) { const k = 0.8 * muR / Math.max(Math.hypot(vx, vyr), 0.6); Fxr = -vx * k; Fyr = -vyr * k; D.spin = 0; ar = 1; }
+  if (locked) { const k = (dm ? 0.8 : lerp(1.06, 0.62, Math.abs(D.stIn))) * muR / Math.max(Math.hypot(vx, vyr), 0.6); Fxr = -vx * k; Fyr = -vyr * k; D.spin = 0; ar = 1; }
   else {
     let drv = dir * Fd * (1 - fSh); D.tcs = false;
     if (P.tc) { // traction + stability control: leave the rear tires enough grip for the corner, cut power if the tail steps out
-      const cap = 0.95 * muR * Math.sqrt(Math.max(0.12, 1 - Math.pow((D.FyrL || 0) / muR, 2))), slideCut = clamp(1 - (Math.abs(D.beta) - 0.1) / 0.14, 0.08, 1);
+      const cap = 0.95 * muR * Math.sqrt(Math.max(0.12, 1 - Math.pow((D.FyrL || 0) / muR, 2))), slideCut = clamp(1 - (Math.abs(D.beta) - 0.1) / 0.14, D.hbT > 0 ? 0.55 : 0.08, 1);
       if (Math.abs(drv) > cap || slideCut < 1) { drv = Math.sign(drv) * Math.min(Math.abs(drv), cap) * slideCut; D.tcs = true; } }
     if (dm) { drv = clamp(drv, -0.62 * P.mu * Fzr, 0.62 * P.mu * Fzr); D.spin = lerp(D.spin, thr > 0.4 && Math.abs(D.beta) > 0.15 ? 3 : 0, Math.min(1, h * 4)); }
-    let fx = drv - Math.sign(vx) * bTot * 0.34;
+    let fx = drv - Math.sign(vx) * bk * muR;
     const spinMax = Math.max(0, P.red * 0.97 / (60 * ratio * P.fd) * 2 * PI * P.rw - Math.abs(vx)); // wheels can't spin past the rev limiter
     if (dm) { spinning = thr > 0.4 && Math.abs(D.beta) > 0.15; } else if (Math.abs(drv) > 0.97 * muR) { spinning = true; fx = Math.sign(drv) * 0.85 * muR; D.spin = Math.min(spinMax, D.spin + (Math.abs(drv) - 0.97 * muR) / (m * 0.06) * h); }
     else D.spin = Math.max(0, Math.min(spinMax, D.spin - 14 * h));
-    if (!dm) fx = clamp(fx, -0.97 * muR, 0.97 * muR);
+    if (!dm) fx = clamp(fx, -(bk > 0.1 ? 1.08 : 0.97) * muR, (bk > 0.1 ? 1.08 : 0.97) * muR);
     ar = Math.atan2(vyr - vx * Math.sin(dr), Math.max(Math.abs(vx), 0.5));
-    Fxr = fx; Fyr = -muR * tireY(ar, P.Br) * (dm ? 0.95 : Math.sqrt(Math.max(0, 1 - (fx / muR) ** 2)) * (spinning ? 0.6 : 1)); D.FyrL = Fyr;
+    Fxr = fx; Fyr = -muR * tireY(ar, P.Br) * (dm ? 0.95 : Math.max(bk > 0.1 ? 0.86 : 0, Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(fx / muR)) ** 2))) * (spinning ? 0.6 : 1) * (1 - 0.45 * D.hbRec)); D.FyrL = Fyr;
   }
   // air drag, rolling resistance, engine braking
   const res = 0.6 * P.cda * vx * Math.abs(vx) + (Math.abs(vx) > 0.05 ? 0.012 * Wt * Math.sign(vx) : 0) + (run && !neutral && thr < 0.05 ? 0.03 * Wt * Math.sign(vx) * clamp(Math.abs(vx) / 4, 0, 1) : 0);
   let Fx = Fxf * cd - Fyf * sd + Fxr - res, Fy = Fxf * sd + Fyf * cd + Fyr; let Mz = P.a * (Fxf * sd + Fyf * cd) - P.b * Fyr;
   if (dm && sp > 2) { const b = D.beta, lim = 0.78; Mz += P.Iz * (-1.5 * r + (Math.abs(b) > lim ? 16 * (b - Math.sign(b) * lim) : 0) + D.stIn * 1.1 * clamp(thr + (hb ? 0.6 : 0), 0, 1)); if (Math.abs(b) > 0.2 && sp < 17) { const q = m * thr * 2.6 / Math.max(sp, 1); Fx += q * vx; Fy += q * vy; } }
   let nvx = vx + (Fx / m + vy * r) * h, nvy = vy + (Fy / m - vx * r) * h, nr = r + Mz / P.Iz * h;
+  // handbrake turn: with the back wheels locked, how far the tail comes round is up to the steering wheel. Let go and the tires bite again over a third of a second
+  if (locked && !dm) { D.hbRec = 1; D.hbT = 1.1; const nim = clamp(1.95 - (m - 1100) * 0.00065, 1.35, 2), rT = D.stIn * nim * clamp(sp / 5, 0, 1) * (vx < -0.5 && Math.abs(D.beta) < 0.2 && D.rev ? -1 : 1); nr = lerp(nr, rT, 1 - Math.exp(-h * (Math.abs(rT) > Math.abs(r) ? 5 : 9))); }
+  else { D.hbRec = Math.max(0, D.hbRec - 3 * h); D.hbT = Math.max(0, D.hbT - h); if (D.hbT > 0 && !dm) nr = lerp(nr, clamp(nr, -0.5 - Math.abs(dlt) * 2, 0.5 + Math.abs(dlt) * 2), 1 - Math.exp(-h * 8)); }
   if (vx !== 0 && Math.sign(nvx) !== Math.sign(vx) && !(Fd > 0 && Math.sign(nvx) === dir)) nvx = 0; // brakes stop, they don't reverse
   // below walking pace tire slip angles mean nothing: blend into the no-slip (kinematic) model
   const kb = clamp((sp - 1.5) / 3, 0, 1), rk = nvx * (Math.tan(dlt) - Math.tan(dr)) / P.L;
   nvy = lerp(rk * P.b + nvx * Math.tan(dr), nvy, kb); nr = lerp(rk, nr, kb);
   if (Math.abs(nvx) < 0.04 && Fd === 0) nvx = 0;
-  if (sp < 0.4 && (brk > 0.1 || hb) && Fd === 0) { nvx = 0; nvy = 0; nr = 0; }
+  if (sp < 0.45 && (brk > 0.1 || D.hbIn > 0.3 || thr < 0.03)) { nvx = 0; nvy = 0; nr = 0; } // stopped means stopped: it holds until you ask for power
   D.axS = lerp(D.axS, clamp(Fx / m, -12, 12), Math.min(1, h * 7)); D.ayS = lerp(D.ayS || 0, clamp(Fy / m, -14, 14), Math.min(1, h * 7));
   // integrate the centre of gravity in the world, then place the car around it
   const yaw = D.yaw, s0 = Math.sin(yaw), c0 = Math.cos(yaw), cgx = D.x + s0 * P.zcg, cgz = D.z + c0 * P.zcg;
@@ -8062,7 +7956,7 @@ function driveStep(h, up, dn, st, hb) {
   }
   D.dist += Math.hypot(fx2 - D.x, fz2 - D.z); D.x = fx2; D.z = fz2; D.yaw = fyaw; D.v = nvx; D.vy = nvy; D.r = nr;
   D.beta = Math.abs(nvx) > 1 ? Math.atan2(nvy, Math.abs(nvx)) : 0; D.yawRate = nr; D.acc = D.axS;
-  D.thr = thr; D.brk = brk; D.slip = slip; D.hb = hb; D.worn = worn; D.locked = locked; D.spinning = spinning && Math.abs(vx) < 30;
+  D.thr = thr; D.brk = brk; D.slip = slip; D.hb = hb; D.abs = bk > 0.8 && sp > 4 && !locked; D.worn = worn; D.locked = locked; D.spinning = spinning && Math.abs(vx) < 30;
   D.aF = Math.abs(af) * kb; D.aR = (locked ? 1 : Math.abs(ar)) * kb;
   D.wAng += nvx / P.rw * h; if (!locked) D.wAngR += (nvx + Math.sign(dir) * D.spin) / P.rw * h;
 }
@@ -8096,7 +7990,7 @@ function driveUpdate(dt) {
   const mph = Math.abs(D.v) * 2.237; S.speed = mph; D.maxMph = Math.max(D.maxMph, mph); eventStep(dt, mph); if (mph > (G.stats.mph || 0)) G.stats.mph = mph; if (mph > 40) goalEv('mph', mph);
   // body motion: squat / dive, roll in corners, bumps over curbs, misfire shudder
   const ay = D.ayS;
-  D.pitch = lerp(D.pitch, clamp(-D.axS * P.hcg * 0.009, -0.035, 0.035), dt * 6); D.roll = lerp(D.roll, clamp(ay * P.hcg * 0.011, -0.045, 0.045), dt * 5);
+  D.pitch = lerp(D.pitch, clamp(-D.axS * P.hcg * 0.0105, -0.042, 0.05), dt * 6); D.roll = lerp(D.roll, clamp(ay * P.hcg * 0.011, -0.045, 0.045), dt * 5);
   const curbs = [17, 19, 27, 29]; ['f', 'b'].forEach(e => { const lz = e === 'f' ? P.zf - 0.6 : P.zr, wz = D.z + Math.cos(D.yaw) * lz, key = 'curb' + e, side = curbs.findIndex(c => wz < c); if (D.tm[key] != null && D.tm[key] !== side && Math.abs(D.v) > 1) { D.bobV += 0.06 * clamp(Math.abs(D.v) / 8, 0.3, 1.2); AU.curb(Math.abs(D.v)); } D.tm[key] = side; });
   D.bobV += (-D.bob * 90 - D.bobV * 9) * dt; D.bob += D.bobV * dt;
   const sm = S.mis.reduce((a, b) => a + b, 0), shud = G.engine === 'running' ? sm * 0.004 * (0.5 + D.thr) : 0;
@@ -8114,7 +8008,8 @@ function driveUpdate(dt) {
   driveCamera(dt);
   // sound
   const scr = Math.max(clamp((Math.max(D.aF, D.aR) - 0.11) / 0.12, 0, 1), D.locked && Math.abs(D.v) > 2 ? 0.85 : 0, D.spinning && D.spin > 1.5 ? 0.7 : 0);
-  S.drv = { mph, load: G.engine === 'running' && D.shiftT <= 0 ? D.thr : 0, scr: clamp(scr, 0, 1), grind: D.worn && D.brk > 0.2 && Math.abs(D.v) > 1, knock: !!knockCyl() && D.thr > 0.3 };
+  const av = Math.hypot(D.v, D.vy), side = clamp((Math.max(D.aF, D.aR * (D.locked ? 0 : 1)) - 0.1) / 0.13, 0, 1) * clamp(av / 6, 0, 1);
+  S.drv = { mph, load: G.engine === 'running' && D.shiftT <= 0 ? D.thr : 0, scr: clamp(scr, 0, 1), side, skid: D.locked && av > 1 ? clamp(av / 7, 0.25, 1) : 0, spin: D.spinning && D.spin > 1 ? clamp(D.spin / 5, 0.3, 1) : 0, abs: D.abs ? clamp(av / 14, 0.2, 1) : 0, brk: D.brk, av, hb: D.hbIn > 0.55 && av > 3, shift: D.shiftT > 0, grind: D.worn && D.brk > 0.2 && Math.abs(D.v) > 1, knock: !!knockCyl() && D.thr > 0.3 };
   driveHudUpdate(mph);
 }
 // one-time road observations (what the old scripted road test told you, now triggered by how you drive)
@@ -8139,7 +8034,7 @@ function driveDiag(dt, mph) {
 }
 function skidMarks() {
   const P = D.P, av = Math.hypot(D.v, D.vy), s = Math.sin(D.yaw), c = Math.cos(D.yaw);
-  const rear = av > 1.2 && (D.locked || (D.spinning && D.spin > 1) || D.aR > 0.16), front = av > 3 && D.aF > 0.18;
+  const rear = av > 1.2 && (D.locked || (D.abs && av > 9) || (D.spinning && D.spin > 1) || D.aR > 0.16), front = av > 3 && (D.aF > 0.18 || (D.abs && av > 9));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qx = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -PI / 2), qy = new THREE.Quaternion();
   ['fl', 'fr', 'rl', 'rr'].forEach(k => {
     const on = k[0] === 'r' ? rear : front, w = PD['wheel_' + k]; if (!on || !w) { D.skidLast[k] = null; return; }
@@ -8147,7 +8042,7 @@ function skidMarks() {
     if (!L) { D.skidLast[k] = p; return; }
     const dx = p[0] - L[0], dz = p[1] - L[1], len = Math.hypot(dx, dz); if (len < 0.45) return;
     qy.setFromAxisAngle(V(0, 1, 0), Math.atan2(dx, dz)); q.copy(qy).multiply(qx);
-    m4.compose(V((p[0] + L[0]) / 2, 0.014, (p[1] + L[1]) / 2), q, V(0.2, len + 0.04, 1));
+    m4.compose(V((p[0] + L[0]) / 2, 0.014, (p[1] + L[1]) / 2), q, V(0.2, len + 0.004, 1));
     D.skid.setMatrixAt(D.skidN % 2400, m4); D.skidN++; D.skid.count = Math.min(2400, D.skidN); D.skid.instanceMatrix.needsUpdate = true; D.skidLast[k] = p;
   });
 }
@@ -8225,11 +8120,11 @@ function driveHud(on) {
         <div class="dtemp"><span>Cold</span><div class="dtb"><i id="dTemp"></i></div><span>Hot</span></div></div></div>
       <div class="dctl" id="dCtl"><div class="dch"><span>Controls</span><button id="dCtlX" title="Hide (H)">Hide <kbd>H</kbd></button></div>
         <div class="dk" data-k="up"><span class="kc"><kbd>W</kbd><kbd>↑</kbd></span><span>Gas</span></div>
-        <div class="dk" data-k="dn"><span class="kc"><kbd>S</kbd><kbd>↓</kbd></span><span>Brake <em>· hold when stopped to reverse</em></span></div>
+        <div class="dk" data-k="dn"><span class="kc"><kbd>S</kbd><kbd>↓</kbd></span><span>Brake <em>· stopped? press again to reverse</em></span></div>
         <div class="dk" data-k="l"><span class="kc"><kbd>A</kbd><kbd>←</kbd></span><span>Steer left</span></div>
         <div class="dk" data-k="r"><span class="kc"><kbd>D</kbd><kbd>→</kbd></span><span>Steer right</span></div>
         <div class="dsteer"><span>L</span><div><b></b><i id="dStr"></i></div><span>R</span></div>
-        <div class="dk" data-k="hb"><span class="kc"><kbd class="wide">Space</kbd></span><span>Handbrake <em>· slide it round</em></span></div>
+        <div class="dk" data-k="hb"><span class="kc"><kbd class="wide">Space</kbd></span><span>Handbrake <em>· steer to swing the tail</em></span></div>
         <div class="dk"><span class="kc"><kbd>E</kbd></span><span>Events <em>· race for medals</em></span></div>
         <div class="dk" data-k="crank"><span class="kc"><kbd>R</kbd></span><span>Restart engine <em>(hold)</em></span></div>
         <div class="dk" data-k="cam"><span class="kc"><kbd>C</kbd></span><span>Camera: <b id="dCamN">Chase</b></span></div>
@@ -8512,9 +8407,20 @@ function bindDashDrag() {
   window.addEventListener('resize', () => { if (dashPos && G.dashOn) dashPos = placeDash(dashPos.x, dashPos.y); });
 }
 
+// no car, no engine: the key, the hood and the X-ray all need something in the bay
+let noCarT = 0;
+function noCar() { if (G.job) return false; G.key = 'off'; S.revHold = false; const t = performance.now(); if (t - noCarT > 2500) { noCarT = t; fail('There is no car in the bay. Take a job from the board first.'); } return true; }
+// the parts and inventory panel slides off the edge of the screen; the tabs left behind bring it back
+function setSide(open, tab) {
+  const el = $('#side'), was = !el.classList.contains('min'); el.classList.toggle('min', !open); if (tab) { if (tab !== sideTab) $('#sbody').innerHTML = ''; sideTab = tab; }
+  if (innerWidth >= 760) try { localStorage.setItem('wb_side', open ? '1' : '0'); } catch (e) { }
+  renderSide(); if (open && !was) $('#sideMin').focus({ preventScroll: true }); if (!open && was) $('#rail button').focus({ preventScroll: true }); document.activeElement.blur();
+}
 // ---------- events ----------
 function bindUI() {
   bindDashDrag();
+  // browsers keep a page silent until you touch it: the first click, tap or key anywhere turns the sound on, and so does coming back to the tab
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, () => { AU.init(); AU.resume(); }, { capture: true, passive: true }));
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, b: e.button }; AU.init(); AU.resume(); });
   canvas.addEventListener('pointermove', e => { tipX = e.clientX; tipY = e.clientY; if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) setHover(pickAt(e.clientX, e.clientY)); else setHover(null); refreshTip(); });
   canvas.addEventListener('pointerleave', () => setHover(null));
@@ -8529,7 +8435,7 @@ function bindUI() {
     if (ds.hpick) { const id = ds.hpick; closeModal(); if (!PD[id]) return; G.sel = id; selPaint(); focusPart(id); sideTab = 'part'; return renderSide(); }
     if (ds.open) { if (D.on) return; AU.ui('tab'); return openMenu(ds.open); }
     if (ds.view) return view(ds.view);
-    if (ds.tab) { sideTab = ds.tab; $('#side').classList.remove('min'); $('#sbody').innerHTML = ''; return renderSide(); }
+    if (ds.tab) { AU.ui('tab'); return setSide(true, ds.tab); }
     if (ds.cat) { shopCat = ds.cat; shopQ = ''; AU.ui(); openShop(); $('#sheet .sb').scrollTop = 0; return; }
     if (ds.buy) return buy(ds.buy);
     if (ds.take != null) { closeModal(); receipt = []; if (G.job && G.job.own) putAway(); AU.fx('small', 0.4, 1.8, 'ui'); startJob(G.board[+ds.take]); boardSel = 0; toast(`${G.job.customer}'s ${VS.short} is in the bay. ${G.job.rush ? `The clock is running: ${G.job.rush} minutes.` : 'Read what they said, then start diagnosing.'}`); view('front'); return; }
@@ -8551,25 +8457,26 @@ function bindUI() {
       case 'bAbandon': if (G.job) { G.rep = clamp(G.rep - 0.4, 0, 5); G.history.push({ ro: G.job.ro, title: G.job.title, customer: G.job.customer, total: 0, rep: -0.4, fixed: false }); if (G.job.tpl === 'tut_battery') { G.tutorialDone = true; } G.job = null; resetCar(); syncAllObjects(); saveNow(); renderAll(); openBoard(); } return;
       case 'bNewOffers': refreshBoard(true); return openBoard();
       case 'bLift': return setLift(!G.liftUp);
-      case 'bHood': return toggleSwing('hood');
-      case 'bXray': return setXray(!G.xray);
+      case 'bHood': return noCar() || toggleSwing('hood');
+      case 'bXray': return noCar() || setXray(!G.xray);
       case 'bRoad': return roadTest();
       case 'bHelp': return openHelp();
       case 'bHint': return openHint();
       case 'bSound': G.sound = !G.sound; AU.setOn(G.sound); $('#sndWave').style.display = G.sound ? '' : 'none'; saveSoon(); return;
-      case 'sideMin': $('#side').classList.toggle('min'); return;
+      case 'bCred': AU.ui('tab'); return openCredits();
+      case 'sideMin': AU.ui('tab'); return setSide(false);
       case 'woTog': $('#wo').classList.toggle('min'); renderWO(); return TUT.render();
       case 'dropHeld': G.held = null; return afterChange();
       case 'tutSkip': return TUT.skip();
       case 'tIgn': return toggleDash();
       case 'dashX': return toggleDash(false);
       case 'kOff': G.key = 'off'; return;
-      case 'kOn': G.key = G.engine === 'running' ? 'on' : 'on'; return;
+      case 'kOn': if (noCar()) return; G.key = G.engine === 'running' ? 'on' : 'on'; return;
       case 'bWipe': wipeSave(); location.reload(); return;
     }
   });
   const kStart = $('#kStart');
-  const startDown = e => { e.preventDefault(); AU.init(); AU.resume(); if (G.engine !== 'running') { G.key = 'start'; TUT.ping('crank'); } else S.revHold = true; };
+  const startDown = e => { e.preventDefault(); AU.init(); AU.resume(); if (noCar()) return; if (G.engine !== 'running') { G.key = 'start'; TUT.ping('crank'); } else S.revHold = true; };
   const startUp = () => { S.revHold = false; if (G.key === 'start') G.key = 'on'; S.crankState = null; };
   kStart.addEventListener('pointerdown', startDown); kStart.addEventListener('pointerup', startUp); kStart.addEventListener('pointerleave', startUp);
   document.addEventListener('input', e => { if (e.target.dataset.vol) { G.vol = G.vol || {}; G.vol[e.target.dataset.vol] = +e.target.value; e.target.nextElementSibling.textContent = Math.round(e.target.value * 100); AU.setVol(); saveSoon(); return; } if (e.target.id === 'shopQ') { shopQ = e.target.value; const p = e.target.selectionStart; openShop(); const q = $('#shopQ'); q.focus(); q.setSelectionRange(p, p); return; } if (e.target.id === 'plQ') { listQ = e.target.value; $('#plBody').innerHTML = listPanel(); } });
@@ -8580,12 +8487,12 @@ function bindUI() {
     const k = e.key.toLowerCase();
     const t = TOOLS.find(x => x[2] === e.key); if (t && !e.ctrlKey && !e.metaKey) { selectTool(t[0]); return; }
     if (k === 'escape') { if ($('#modal').classList.contains('show')) closeModal(); else if (G.held) { G.held = null; afterChange(); } else { hideDevice(); G.sel = null; selPaint(); renderSide(); } return; }
-    if (k === 's') { if (!e.repeat) { AU.init(); AU.resume(); if (G.engine !== 'running') { if (G.key === 'off') G.key = 'on'; G.key = 'start'; TUT.ping('crank'); } } e.preventDefault(); return; }
+    if (k === 's') { if (!e.repeat) { AU.init(); AU.resume(); if (noCar()) return e.preventDefault(); if (G.engine !== 'running') { if (G.key === 'off') G.key = 'on'; G.key = 'start'; TUT.ping('crank'); } } e.preventDefault(); return; }
     if (k === 'r') { if (G.engine === 'running') S.revHold = true; return; }
     if (k === 'k') return toggleDash();
-    if (k === 'l') return setLift(!G.liftUp); if (k === 'h') return toggleSwing('hood'); if (k === 'x') return setXray(!G.xray);
+    if (k === 'l') return setLift(!G.liftUp); if (k === 'h') return noCar() || toggleSwing('hood'); if (k === 'x') return noCar() || setXray(!G.xray);
     if (k === 'o') return openWorkOrder(); if (k === 'j') return openBoard(); if (k === 'p') return openShop(); if (k === 'm') return openManual(); if (k === 'v') return openGarage(); if (k === 'u') return openUps(); if (k === 't') return openGoals(); if (k === ',') return openSettings(); if (k === 'g') return openHint();
-    if (k === 'i') { sideTab = 'inv'; $('#sbody').innerHTML = ''; return renderSide(); }
+    if (k === 'i') { AU.ui('tab'); return !$('#side').classList.contains('min') && sideTab === 'inv' ? setSide(false) : setSide(true, 'inv'); }
     if (k === 'f' && G.sel) return focusPart(G.sel);
   });
   window.addEventListener('blur', () => { S.revHold = false; D.keys = {}; D.tch = {}; });
@@ -8658,7 +8565,7 @@ async function bootGame() {
   if (!G.job && !G.tutorialDone && !had) { startJob(makeOffer('tut_battery')); TUT.reset(); }
   else { applyPaintMaterials(); syncAllObjects(); refreshBoard(); }
   if (!G.sound) $('#sndWave').style.display = 'none';
-  if (innerWidth < 760) { $('#side').classList.add('min'); $('#wo').classList.add('min'); }
+  let hid = innerWidth < 760; if (hid) $('#wo').classList.add('min'); else try { hid = localStorage.getItem('wb_side') === '0'; } catch (e) { } if (hid) $('#side').classList.add('min');
   fillGoals(); shopLook(); toolVisuals(); renderAll(); applyDash(); TUT.render();
   camera.position.set(3.5, 2.05, 5.4); controls.target.set(0, 0.62, 0.55);
   boot('Ready', 100);

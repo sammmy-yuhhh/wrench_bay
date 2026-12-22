@@ -7,6 +7,7 @@ Live at https://wrench-bay.netlify.app
 ## Files
 
 - `index.html` – the whole game (HTML, styles and game code)
+- `snd/` – engine, tire and tool recordings, one file per car plus `fx.js`; who recorded them is in `snd/CREDITS.txt`
 - `vendor/` – Three.js and its add-ons, loaded by the game
 - `netlify.toml` – serves the folder as-is (no build step)
 

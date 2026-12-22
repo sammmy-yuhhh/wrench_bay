@@ -1,0 +1,129 @@
+WRENCH BAY - SOUND CREDITS
+
+Used with credit
+- 2002 Honda F20C engine bay, by Tyler Riddle. https://commons.wikimedia.org/wiki/File:2002-Honda-F20C.ogg
+  License: CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+  Changed: cut, looped, re-pitched and mixed into the Miata and Previa engines.
+- Peugeot 406 Turbo with an HKS blow-off valve, by nick7100. https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus
+  License: CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+  Changed: trimmed; the ZR1 blow-off.
+- Simulated engine loops, by Tesla-Pi contributors, made with engine-sim by AngeTheGreat (MIT). https://github.com/elwinchia/tesla-pi
+  License: BSD 3-Clause https://opensource.org/license/bsd-3-clause
+  Changed: equalized, re-pitched and blended under the recordings; full notice in snd/CREDITS.txt.
+
+Public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/, or released by the author). Cut, looped and mixed for the game.
+
+Engines
+- 55 Chevy hot rod, by tubbers https://freesound.org/s/570800/
+- 1975 Firebird V8, by cr4sht3st https://freesound.org/s/157142/
+- Corvette V8 start and idle, by kyles https://freesound.org/s/637184/
+- Corvette C5, by Galarne https://freesound.org/s/360451/
+- Caprice V8, by romanholtwick https://freesound.org/s/391671/
+- Ford F350 5.4 V8, by Therancher01 https://freesound.org/s/610772/
+- Ford 460, by Henaway https://freesound.org/s/127980/
+- V8 dyno pulls, by Ears68 https://freesound.org/s/213665/
+- Holden V8 dyno run, by Ears68 https://freesound.org/s/177184/
+- Racing V8 at Sydney, by Ears68 https://freesound.org/s/181187/
+- Ferrari 360, by PritzProductions https://freesound.org/s/241083/
+- Porsche Cayenne V6, by Robo9418 https://freesound.org/s/840317/
+- Nissan VQ35HR V6, by TTTNIS, Wikimedia Commons
+- 1988 BMW 320, by ninebilly https://freesound.org/s/173005/
+- Jeep straight six, by dudebrobrodude https://freesound.org/s/466715/
+- Toyota Supra dyno, by editboy23 https://freesound.org/s/496171/
+- Chevrolet Lacetti, by AlexanderChe https://freesound.org/s/362942/
+- Peugeot 308, by Nox_Sound https://freesound.org/s/522221/
+- Chevrolet Cobalt, by erik90 https://freesound.org/s/181460/
+- Scion FR-S dyno, by dezoris https://freesound.org/s/183654/
+- Four-cylinder idle, by ReadeOnly https://freesound.org/s/186935/
+- Car idle, by TRP https://freesound.org/s/577503/
+- Ram 5.9 cranking, by Therancher01 https://freesound.org/s/610771/
+- Old car stopping, by launemax https://freesound.org/s/250009/
+- Backfires, by craigsmith https://freesound.org/s/675723/
+- Anti-lag, by modusmogulus https://freesound.org/s/797835/
+
+Road and tires
+- Tire squeal, by audible-edge https://freesound.org/s/71739/
+- Burnout, by audible-edge https://freesound.org/s/71740/
+- Volvo 740 handbrake turn, by audible-edge https://freesound.org/s/76804/
+- Tire skid, by JeffPearson https://freesound.org/s/850041/
+- Highway roar, by bmacphail https://freesound.org/s/795866/
+- Roaring wind, by klangfabrik https://freesound.org/s/117773/
+- Car crash with glass, by magnuswaker https://freesound.org/s/592388/
+- Clank collision, by qubodup https://freesound.org/s/151624/
+- Car doors, by Woodylein https://freesound.org/s/213563/
+- Car door close, by AardsReal https://freesound.org/s/842580/
+- Car door opening, by supersnd https://freesound.org/s/260078/
+
+Shop and tools
+- Ratchet and socket wrench, by AlaskaRobotics https://freesound.org/s/551497/
+- Ratchet wrench, by Rudmer_Rotteveel https://freesound.org/s/591528/
+- Socket wrench, by Loinnats https://freesound.org/s/616628/
+- Bolts and nuts, by kendel https://freesound.org/s/624283/
+- Metal clunk, by Swedger https://freesound.org/s/170633/
+- Metal clunk, by spukkin https://freesound.org/s/70887/
+- Light clunks, by BMacZero https://freesound.org/s/94129/
+- Big pipe hit, by ani_music https://freesound.org/s/244983/
+- Deep clang, by BlenderDiplom https://freesound.org/s/201094/
+- Falling scrap, by 13FPanska_Tolar_David https://freesound.org/s/378670/
+- Scrap metal, by SamsterBirdies https://freesound.org/s/587443/
+- Hydraulics, by Autobot8299 https://freesound.org/s/835133/
+- Hydraulics, by nuckan https://freesound.org/s/212941/
+- Heavy thud, by 7of9Designs https://freesound.org/s/640204/
+- Air release, by brunoboselli https://freesound.org/s/457294/
+- Steam hiss, by wubitog https://freesound.org/s/234782/
+- Vacuum motors, by Huminaatio https://freesound.org/s/159346/
+- Vacuum motor, by DJ Burnham https://freesound.org/s/141682/
+- Hinge creak, by kyles https://freesound.org/s/51805/
+- Pouring, by antwash https://freesound.org/s/118559/
+- Pouring, by BranRainey https://freesound.org/s/142349/
+- Pouring liquid, by Dvideoguy https://freesound.org/s/207781/
+- Warehouse ambience, by fimrod https://freesound.org/s/278987/
+- City ambience, by blaukreuz https://freesound.org/s/212146/
+- Birds, by keweldog https://freesound.org/s/181132/
+- Cash register, by Zott820 https://freesound.org/s/209578/
+- Impact, interface and foley packs, by Kenney, kenney.nl
+- Metal and breaking packs, by rubberduck, OpenGameArt
+
+
+---- Notice for the simulated engine loops (github.com/elwinchia/tesla-pi) ----
+
+BSD 3-Clause License
+
+Copyright (c) 2022 Marc Dubois (upstream: tesla-carplay)
+Copyright (c) 2026 Tesla-Pi contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+---- engine-sim (github.com/ange-yaghi/engine-sim) ----
+
+Copyright 2022 AngeTheGreat (Ange Yaghi)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
