@@ -3,7 +3,7 @@ WRENCH BAY - SOUND CREDITS
 Used with credit
 - 2002 Honda F20C engine bay, by Tyler Riddle. https://commons.wikimedia.org/wiki/File:2002-Honda-F20C.ogg
   License: CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
-  Changed: cut, looped, re-pitched and mixed into the S2000, Miata, Bronco and Previa engines.
+  Changed: cut, looped, re-pitched and mixed into the four-cylinder engines.
 - Peugeot 406 Turbo with an HKS blow-off valve, by nick7100. https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus
   License: CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
   Changed: trimmed; the blow-off on the turbo cars.
